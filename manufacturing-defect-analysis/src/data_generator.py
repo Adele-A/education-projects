@@ -173,10 +173,15 @@ def generate_defects(batches: pd.DataFrame, rng: np.random.Generator) -> pd.Data
 # Main
 # ---------------------------------------------------------------------------
 def main() -> None:
-    rng = np.random.default_rng(SEED)
+    """Generate both synthetic tables, check the row limits and save them to data/.
 
-    batches = generate_batches(rng)
-    defects = generate_defects(batches, rng)
+    Uses the fixed seed SEED, so repeated runs write identical CSV files.
+    Raises ValueError if a table exceeds MAX_ROWS.
+    """
+    rng: np.random.Generator = np.random.default_rng(SEED)
+
+    batches: pd.DataFrame = generate_batches(rng)
+    defects: pd.DataFrame = generate_defects(batches, rng)
 
     for name, table in [("production_batches", batches), ("defects", defects)]:
         if len(table) > MAX_ROWS:
