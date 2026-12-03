@@ -10,10 +10,10 @@ Build the data foundation for a portfolio dashboard with these KPIs:
 - **Exposure by segment**: outstanding balance split by credit segment, product type, region and risk grade.
 
 ## Plan
-1. **Data generation** (this step): produce a synthetic loan book with `src/data_generator.py`.
-2. **EDA**: check data quality, distributions, and the balance and delinquency mix.
-3. **Analysis**: compute the delinquency bucket mix, roll rates, vintage curves and exposure tables.
-4. **SQL**: write the portfolio KPI queries (bucket mix, vintage, exposure) in `sql/`.
+1. **Data generation**: produce a synthetic loan book with `src/data_generator.py`.
+2. **EDA**: check data quality, distributions, and the balance and delinquency mix with `src/eda.py`.
+3. **Analysis**: compute the delinquency bucket mix, roll rates, vintage curves and exposure tables with `src/analysis.py` and `src/utils.py`.
+4. **SQL** (this step): portfolio KPI queries (bucket mix, vintage, exposure) in `sql/queries.sql`, run with `src/run_sql.py`.
 5. **Tests**: add `pytest` checks for data integrity and KPI logic in `tests/`.
 
 ## Dataset (synthetic)
@@ -29,15 +29,65 @@ The monthly snapshots come from a simple Markov-chain simulation of delinquency 
 
 See `data_description.md` for every column.
 
+## Exploratory data analysis
+`src/eda.py` reads the three CSV files from `data/` and prints data quality checks, descriptive statistics and a first set of aggregations. It saves four charts to `figures/` (`balance_by_bucket.png`, `vintage_curves.png`, `grade_bucket_heatmap.png`, `exposure_by_segment.png`).
+
+The portfolio is small (400 loans), so cells with few loans, and the late months on book in the vintage table, are noisy.
+
+## Method (analysis)
+`src/analysis.py` answers the business question with descriptive portfolio analytics (no predictive model, so no train/test split). Reusable logic lives in `src/utils.py`.
+
+1. **As-of view**: active loans at the last snapshot date, joined with loan and customer attributes. Charged-off and paid-off loans are not part of the outstanding balance.
+2. **Delinquency buckets**: outstanding balance, loan count and balance share by bucket. Headline KPIs are the 30+ DPD and 90+ DPD shares of balance, plus the gross charge-off rate (balance at charge-off divided by total originated principal).
+3. **Roll rates**: consecutive month-end snapshots of the same loan give (current bucket, next-month state) pairs. The next state is a delinquency bucket, `Charged-off` or `Paid-off`. The result is a row-normalised transition matrix (loan-month based), plus the Current to 1-29 roll rate by risk grade. This shows how fast loans deteriorate and how much of it is reversed.
+4. **Vintage curves**: a loan-by-month-on-book grid is built for every month the loan could have been observed up to the as-of date. A loan counts as "bad" if it is 30+ DPD or charged off. Charged-off loans are carried forward as bad and paid-off loans as not bad, so the denominator does not shrink when loans exit. Cohorts are origination quarters. Cells observed for fewer than 20 loans are hidden. Cohorts are also compared at the age every loan has reached.
+5. **Exposure by segment**: balance, balance share and 30+ DPD share by credit segment, risk grade, product type and region, with a Herfindahl index (HHI, on balance shares) as a simple concentration measure.
+
+Limitations:
+- With 400 loans, subgroup results (especially grades A and B and the late vintage months) rest on few observations. Treat them as indicative only.
+- Delinquency behaviour comes from a simulated Markov chain with grade-dependent probabilities, so patterns reflect the generator's assumptions rather than real borrowers.
+- Roll rates are counted by loan-months, not weighted by balance.
+
+### Outputs
+- Console: labelled tables for every KPI above (read the printed output for actual values).
+- `figures/roll_rate_matrix.png`: roll rate heatmap.
+- `figures/vintage_bad_rate.png`: vintage curves by origination quarter.
+- `reports/metrics.json`: all KPIs (bucket mix, roll rates, vintage rates, exposure tables, HHI) in one file.
+
+## SQL analysis
+The same portfolio KPIs can be produced directly in SQL. `sql/queries.sql` holds 8 commented queries in the SQLite dialect. Each query is preceded by a `-- Q<n>:` comment that states the question it answers.
+
+| Query | Question |
+|---|---|
+| Q1 | Delinquency bucket mix of active loans at the as-of date |
+| Q2 | Headline KPIs: outstanding balance, 30+ DPD share, 90+ DPD share |
+| Q3 | Exposure by credit segment, with the 30+ DPD share of each segment |
+| Q4 | Exposure by risk grade and product type (top 10 combinations) |
+| Q5 | Vintage view: bad rate at 3, 6 and 9 months on book by origination quarter |
+| Q6 | Current to 1-29 roll rate by risk grade (self-join of consecutive snapshots) |
+| Q7 | Largest active loans that are 90+ DPD at the as-of date |
+| Q8 | Gross charge-off rate by product type |
+
+`src/run_sql.py` loads the three CSV files from `data/` into an in-memory SQLite database with `pandas.to_sql`, splits `queries.sql` into statements, runs each one and prints the question with the first 10 rows of the result. Nothing is written to disk.
+
+Notes on the SQL version:
+- The as-of date is `MAX(snapshot_date)`, and only `active` loans count as outstanding balance, as in the Python analysis.
+- Q5 is a simpler vintage view than the one in `src/analysis.py`. It only counts loans still observed at each month on book (no carry-forward of charged-off or paid-off loans), so its rates can differ from the Python vintage curves.
+- Window functions (`SUM(...) OVER ()`) are used for shares, which needs SQLite 3.25 or newer (included with Python 3.11).
+- The file keeps semicolons out of comments, because the runner splits statements on semicolons.
+
 ## How to run
 From the project root:
 
 ```bash
 pip install -r requirements.txt
 python src/data_generator.py
+python src/eda.py
+python src/analysis.py
+python src/run_sql.py
 ```
 
-The CSV files are written to `data/`.
+The CSV files are written to `data/`, the charts to `figures/` and the metrics summary to `reports/metrics.json`. The SQL runner only prints to the console.
 
 ---
 
