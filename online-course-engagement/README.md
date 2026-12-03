@@ -14,7 +14,7 @@ Where in the course journey do learners lose interest, and which early engagemen
 2. Compare engagement and completion across learner segments (device, acquisition channel, prior experience, country) and course types (category, difficulty, free vs. paid).
 3. Build a model that predicts dropout from the information available after the first week of a course.
 
-## Plan of the work
+## Plan
 
 1. **Data generation** (`src/data_generator.py`): create three related synthetic tables (learners, courses, enrollments).
 2. **EDA**: data quality checks, distributions, missing values, completion funnel, segment comparisons.
@@ -24,13 +24,15 @@ Where in the course journey do learners lose interest, and which early engagemen
 
 ## Dataset (synthetic)
 
-Three CSV tables are written to `data/`:
+Three CSV tables are written to `data/`. The folder does not exist until you run the generator, and the analysis steps need these files first.
 
 | Table | Rows | Description |
 |-------|------|-------------|
 | `learners.csv` | 2000 | One row per learner: signup date and profile attributes |
 | `courses.csv` | 20 | One row per course: category, difficulty, length, price |
 | `enrollments.csv` | 4500 | One row per learner-course enrollment: engagement metrics and outcome |
+
+`enrollments.learner_id` refers to `learners.learner_id`, and `enrollments.course_id` refers to `courses.course_id`.
 
 The full column-level description is in [data_description.md](data_description.md).
 
@@ -48,12 +50,22 @@ online-course-engagement/
 
 ## How to run
 
+Requirements: Python 3.11 or newer in the 3.11 series, plus the packages in `requirements.txt`. The generator itself only needs `numpy` and `pandas`.
+
 ```bash
+# from the project root
 pip install -r requirements.txt
 python src/data_generator.py
 ```
 
-All scripts run non-interactively from the project root and use paths relative to the project root.
+The generator:
+
+- takes no arguments and asks for no input;
+- writes `data/learners.csv`, `data/courses.csv` and `data/enrollments.csv`;
+- prints one line per table with its row and column counts;
+- is deterministic, so running it again overwrites the files with identical content.
+
+All scripts run non-interactively from the project root and use paths relative to the project root, so run them from there, not from inside `src/`.
 
 ---
 
