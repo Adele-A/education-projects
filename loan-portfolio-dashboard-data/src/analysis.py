@@ -19,6 +19,7 @@ matplotlib.use("Agg")  # non-interactive backend: write files only
 import matplotlib.pyplot as plt
 import pandas as pd
 import seaborn as sns
+from matplotlib.ticker import MaxNLocator
 
 # Make "utils" importable when running as: python src/analysis.py
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -48,12 +49,15 @@ def plot_roll_rates(rates: pd.DataFrame, counts: pd.DataFrame) -> None:
     labels = [f"{b} (n={int(counts.loc[b].sum())})" for b in rates.index]
     plot_df = rates.copy()
     plot_df.index = labels
-    fig, ax = plt.subplots(figsize=(8.5, 4.8))
+    fig, ax = plt.subplots(figsize=(9, 5))
     sns.heatmap(plot_df, annot=True, fmt=".1f", cmap="Blues", vmin=0, vmax=100, ax=ax,
-                cbar_kws={"label": "% of loan-months"})
-    ax.set_title("Roll rates: next-month state by current delinquency bucket")
+                cbar_kws={"label": "% of loan-months in the row"})
+    ax.set_title("Roll rates: next-month state by current delinquency bucket\n"
+                 "Each row sums to 100% (values in %)")
     ax.set_xlabel("State next month")
     ax.set_ylabel("Current bucket (n = loan-months)")
+    # Long terminal labels ("Charged-off", "Paid-off") would overlap when horizontal
+    plt.setp(ax.get_xticklabels(), rotation=30, ha="right")
     fig.tight_layout()
     fig.savefig(FIG_DIR / "roll_rate_matrix.png", dpi=120)
     plt.close(fig)
@@ -61,16 +65,22 @@ def plot_roll_rates(rates: pd.DataFrame, counts: pd.DataFrame) -> None:
 
 def plot_vintage(rates: pd.DataFrame) -> None:
     """Vintage curves: 30+ DPD or charged-off share by months on book and cohort."""
-    fig, ax = plt.subplots(figsize=(8, 5))
+    fig, ax = plt.subplots(figsize=(9, 5.2))
     for cohort in rates.columns:
         ax.plot(rates.index, rates[cohort], marker="o", markersize=3, label=cohort)
-    ax.set_title(f"Vintage curves: 30+ DPD or charged-off share "
-                 f"(cells with >= {MIN_LOANS_PER_CELL} loans)")
-    ax.set_xlabel("Months on book")
-    ax.set_ylabel("Share of loans, %")
-    ax.legend(title="Origination quarter", fontsize=8)
+    ax.set_title("Vintage curves: share of loans 30+ DPD or charged off (%)\n"
+                 f"Cells with at least {MIN_LOANS_PER_CELL} observed loans; "
+                 "charged-off loans carried forward as bad")
+    ax.set_xlabel("Months on book (loan age in months)")
+    ax.set_ylabel("Bad share of loans, %")
+    ax.set_ylim(bottom=0)
+    ax.xaxis.set_major_locator(MaxNLocator(integer=True))  # whole months only
+    ax.grid(alpha=0.3)
+    # Legend outside the plot area so it does not hide the curves
+    ax.legend(title="Origination quarter", fontsize=8,
+              loc="upper left", bbox_to_anchor=(1.01, 1))
     fig.tight_layout()
-    fig.savefig(FIG_DIR / "vintage_bad_rate.png", dpi=120)
+    fig.savefig(FIG_DIR / "vintage_bad_rate.png", dpi=120, bbox_inches="tight")
     plt.close(fig)
 
 
