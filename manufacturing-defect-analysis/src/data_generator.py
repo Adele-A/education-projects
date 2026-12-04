@@ -151,6 +151,12 @@ def type_probabilities(row: pd.Series) -> np.ndarray:
 
 def generate_defects(batches: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
     """Expand each batch's defect count into one row per defective unit."""
+    # Fail fast: the output has exactly sum(defects_count) rows, so check the
+    # limit before building a large list of Python records.
+    expected_rows = int(batches["defects_count"].sum())
+    if expected_rows > MAX_ROWS:
+        raise ValueError(f"Table defects would have {expected_rows} rows, limit is {MAX_ROWS}")
+
     records = []
     for _, row in batches.iterrows():
         n = int(row["defects_count"])
