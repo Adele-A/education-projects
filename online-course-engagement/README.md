@@ -16,8 +16,8 @@ Where in the course journey do learners lose interest, and which early engagemen
 
 ## Plan
 
-1. **Data generation** (`src/data_generator.py`): create three related synthetic tables (learners, courses, enrollments).
-2. **EDA**: data quality checks, distributions, missing values, completion funnel, segment comparisons.
+1. **Data generation** (`src/data_generator.py`): create three related synthetic tables (learners, courses, enrollments). *(done)*
+2. **EDA** (`src/eda.py`): data quality checks, distributions, missing values, completion funnel, segment comparisons. *(done)*
 3. **Analysis / model**: statistical tests for segment differences and a dropout classifier (for example logistic regression and gradient boosting) evaluated with a hold-out set and cross-validation.
 4. **SQL**: queries for the funnel, segment completion rates and course-level engagement metrics.
 5. **Tests**: pytest checks for data integrity (keys, ranges, consistency between columns) and for the analysis helper functions.
@@ -36,6 +36,26 @@ Three CSV tables are written to `data/`. The folder does not exist until you run
 
 The full column-level description is in [data_description.md](data_description.md).
 
+## Exploratory data analysis
+
+`src/eda.py` reads the three CSV files from `data/` and prints its results to the console. It:
+
+- **Data quality:** prints the shape, dtypes and missing values of each table, and checks keys (duplicates, unknown foreign keys) and consistency between columns (for example `completed` vs. `progress_pct`, `n_sessions` vs. `first_week_sessions`).
+- **Descriptive statistics:** summarizes the numeric engagement columns, learner age and the category shares of learner and course attributes.
+- **Aggregations:**
+  1. the completion funnel (enrolled, started, 25%, 50%, 75%, completed) with the share of enrollments reaching each stage;
+  2. completion rate by learner segment (device, acquisition channel, prior experience, country);
+  3. completion rate by course type (category, difficulty, free vs. paid);
+  4. completion rate by number of first-week sessions;
+  5. average engagement of completers vs. dropouts, and the distribution of the dropout week.
+- **Figures:** saves PNG charts to `figures/` (created automatically):
+  - `completion_funnel.png`
+  - `completion_by_learner_segment.png`
+  - `completion_by_course_type.png`
+  - `first_week_sessions_vs_completion.png`
+
+All numbers come from the script output when you run it; this README does not quote any results. Because `completed`, `progress_pct`, `n_sessions` and similar columns describe the whole course, they are only used for description here. They must not be used as features when predicting dropout after week 1 (see [data_description.md](data_description.md)).
+
 ## Project structure
 
 ```
@@ -44,18 +64,21 @@ online-course-engagement/
 ├── requirements.txt
 ├── data_description.md
 ├── src/
-│   └── data_generator.py
-└── data/            # created by the generator
+│   ├── data_generator.py
+│   └── eda.py
+├── data/            # created by the generator
+└── figures/         # created by the EDA script
 ```
 
 ## How to run
 
-Requirements: Python 3.11 or newer in the 3.11 series, plus the packages in `requirements.txt`. The generator itself only needs `numpy` and `pandas`.
+Requirements: Python 3.11 or newer in the 3.11 series, plus the packages in `requirements.txt`. The generator itself only needs `numpy` and `pandas`; the EDA script also needs `matplotlib` and `seaborn`.
 
 ```bash
 # from the project root
 pip install -r requirements.txt
 python src/data_generator.py
+python src/eda.py
 ```
 
 The generator:
@@ -64,6 +87,8 @@ The generator:
 - writes `data/learners.csv`, `data/courses.csv` and `data/enrollments.csv`;
 - prints one line per table with its row and column counts;
 - is deterministic, so running it again overwrites the files with identical content.
+
+The EDA script takes no arguments, does not open any windows, and exits with a message if the data files are missing.
 
 All scripts run non-interactively from the project root and use paths relative to the project root, so run them from there, not from inside `src/`.
 
