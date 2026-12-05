@@ -43,15 +43,72 @@ Run everything from the project root.
 ```bash
 pip install -r requirements.txt
 python src/data_generator.py
+python src/eda.py
+python src/analysis.py
 ```
 
-The generator creates the `data/` folder if needed and overwrites the CSV files on each run (the output is identical every time because of the fixed seed).
+The generator creates the `data/` folder if needed and overwrites the CSV files on each run (the output is identical every time because of the fixed seed). `src/analysis.py` creates `figures/` and `reports/` if needed.
 
 To run the tests (once they are added):
 
 ```bash
 pytest tests
 ```
+
+## Exploratory data analysis
+
+`src/eda.py` loads both CSV files from `data/` and:
+
+- prints the shape, data types, missing values and duplicate-row count of each table;
+- prints descriptive statistics for the numeric columns and the overall pooled defect rate (total defects / total units inspected);
+- prints pooled defect rates by machine, shift, supplier and operator (highest and lowest operators), and a defect-type table with counts, shares and repair cost;
+- prints a bin-level view of defect rate against process temperature;
+- checks that every defect row maps to an existing batch and that defect rows per batch match `defects_count`.
+
+Charts are saved to `figures/`:
+
+| File | Content |
+|------|---------|
+| `defect_rate_over_time.png` | Weekly pooled defect rate |
+| `defect_rate_by_factor.png` | Pooled defect rate by machine, shift and supplier |
+| `defects_by_type.png` | Number of defects per defect type |
+| `defect_rate_by_temperature.png` | Pooled defect rate by temperature bin |
+
+The EDA script only describes the data. Findings are not stated here; read them from the script output and charts after running it.
+
+## Method (`src/analysis.py`)
+
+Reusable logic lives in `src/utils.py`; `src/analysis.py` orchestrates it, prints labelled results and writes the outputs. No results are quoted in this README: read them from the console output, the charts and `reports/metrics.json` after running the script.
+
+### 1. SPC control charts
+
+- **Baseline (Phase I):** the first 100 days are used as the reference period for the centre line and limits. Points after that are the monitoring phase.
+- **p-chart:** batches are pooled into one subgroup per production day (all machines). The centre line is the pooled baseline defect rate; limits are three-sigma binomial limits that vary with the daily number of inspected units.
+- **Individuals charts:** batch-level average diameter for machine M07 and batch-level temperature for machine M05. The centre line is the baseline mean, and sigma is estimated from the average moving range (MR-bar / 1.128), with limits at three sigma. Machines M05 and M07 are charted because they are the two machines whose process behaviour the generator alters; this is a design choice of this project, not something discovered from the data.
+- **Signal rules:** a point beyond the control limits, or a run of 8 consecutive points on the same side of the centre line. The output reports signals separately for the baseline and monitoring phases and the date of the first monitoring signal.
+
+### 2. Root-cause analysis
+
+- **Pareto analysis** of defect types by count and by total repair cost, with cumulative shares.
+- **Chi-square tests** of equal defect rate across the levels of shift, supplier, machine, operator, line and product type. These tests are marginal (they do not adjust for other factors) and treat inspected units as independent.
+
+### 3. Defect-probability model
+
+- **Features:** machine, shift, supplier, operator and product type (one-hot, first level as reference), plus temperature (deviation from 200 deg C), pressure (deviation from 5 bar, per 0.1 bar) and average diameter (deviation from 25 mm, per 0.01 mm).
+- **Split:** batches are split 75% / 25% into train and test with `random_state=42`.
+- **Logistic regression** (scikit-learn, no penalty) is fitted at unit level. Batch counts are expanded into two weighted rows per batch (defective and good units), which is equivalent to a unit-level fit without creating one row per unit.
+- **Evaluation on the test batches:** unit-weighted ROC AUC and log loss compared with a constant-rate baseline, plus observed versus expected defect totals as a calibration check.
+- **Binomial GLM** (statsmodels) fitted on the training batches gives odds ratios with 95% confidence intervals and p-values. The Pearson dispersion ratio is printed; if it is well above 1, the confidence intervals are too optimistic.
+
+Caveats: process temperature and diameter partly reflect machine and date effects, so machine dummies and process variables share information and individual odds ratios should be read with care. The model describes association in synthetic data and is not proof of causation for any real process.
+
+### Outputs
+
+| File | Content |
+|------|---------|
+| `figures/spc_control_charts.png` | Daily p-chart, M07 diameter chart and M05 temperature chart with limits and signals |
+| `figures/root_cause_summary.png` | Pareto chart of repair cost by defect type and forest plot of GLM odds ratios |
+| `reports/metrics.json` | Data summary, SPC summaries, Pareto tables, chi-square tests, model metrics and top odds ratios |
 
 ---
 
