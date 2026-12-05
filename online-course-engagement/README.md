@@ -18,9 +18,9 @@ Where in the course journey do learners lose interest, and which early engagemen
 
 1. **Data generation** (`src/data_generator.py`): create three related synthetic tables (learners, courses, enrollments). *(done)*
 2. **EDA** (`src/eda.py`): data quality checks, distributions, missing values, completion funnel, segment comparisons. *(done)*
-3. **Analysis / model**: statistical tests for segment differences and a dropout classifier (for example logistic regression and gradient boosting) evaluated with a hold-out set and cross-validation.
+3. **Analysis / model** (`src/analysis.py`, `src/utils.py`): statistical tests for segment differences and a dropout classifier evaluated with a hold-out set and cross-validation. *(done)*
 4. **SQL**: queries for the funnel, segment completion rates and course-level engagement metrics.
-5. **Tests**: pytest checks for data integrity (keys, ranges, consistency between columns) and for the analysis helper functions.
+5. **Tests**: pytest checks for data integrity (keys, ranges, consistency between columns) and for the analysis helper functions in `src/utils.py`.
 
 ## Dataset (synthetic)
 
@@ -56,6 +56,37 @@ The full column-level description is in [data_description.md](data_description.m
 
 All numbers come from the script output when you run it; this README does not quote any results. Because `completed`, `progress_pct`, `n_sessions` and similar columns describe the whole course, they are only used for description here. They must not be used as features when predicting dropout after week 1 (see [data_description.md](data_description.md)).
 
+## Method: dropout analysis and model
+
+`src/analysis.py` answers the business question in four steps. Reusable logic (feature preparation, pipelines, metric functions, statistical tests) lives in `src/utils.py`.
+
+**Target.** `dropout = 1 - completed`, per enrollment.
+
+**Features (known one week after enrollment).** Learner attributes (country, age, device, acquisition channel, prior experience), course attributes (category, difficulty, duration, number of lessons, free/paid, price), `first_week_sessions` and `days_signup_to_enroll`. Full-course columns (`n_sessions`, `lessons_completed`, `progress_pct`, `watch_minutes`, `quiz_avg_score`, `forum_posts`, `completed`, `dropout_week`) are excluded to avoid data leakage, and `prepare_features` raises an error if any of them is used.
+
+**1. Segment tests.** A chi-square test of independence between each segment column (device, channel, prior experience, country, category, difficulty, free vs. paid) and completion, with Cramer's V as an effect size. A Mann-Whitney U test compares first-week sessions of dropouts and completers.
+
+**2. Models.** Categorical features are one-hot encoded and numeric features are standardized inside a scikit-learn pipeline. Three models are compared:
+- a baseline logistic regression using only `first_week_sessions`;
+- logistic regression on all early features;
+- gradient boosting on all early features.
+
+**3. Evaluation.**
+- Stratified 80/20 train/test split with `random_state=42`.
+- 5-fold stratified cross-validation (ROC AUC) on the training part only.
+- Hold-out metrics at a 0.5 threshold: ROC AUC, PR AUC, accuracy, precision, recall, F1 and Brier score.
+- Precision and lift among the 20% highest-risk learners, which reflects a team that can only contact a limited share of learners.
+- The best model is selected by cross-validated ROC AUC, not by the hold-out set.
+
+**4. Interpretation.** Permutation importance (drop in ROC AUC on the hold-out set) for the best model shows which early signals matter most.
+
+**Outputs** (created automatically):
+- `figures/roc_curves.png`: hold-out ROC curves of all models;
+- `figures/permutation_importance.png`: feature importance of the best model;
+- `reports/metrics.json`: dataset info, split settings, cross-validation and hold-out metrics, importances and test results.
+
+All numbers come from running the script; this README does not quote any results. Since the data is synthetic, model performance says something about the generator, not about real learners.
+
 ## Project structure
 
 ```
@@ -65,20 +96,24 @@ online-course-engagement/
 ├── data_description.md
 ├── src/
 │   ├── data_generator.py
-│   └── eda.py
+│   ├── eda.py
+│   ├── utils.py
+│   └── analysis.py
 ├── data/            # created by the generator
-└── figures/         # created by the EDA script
+├── figures/         # created by the EDA and analysis scripts
+└── reports/         # created by the analysis script (metrics.json)
 ```
 
 ## How to run
 
-Requirements: Python 3.11 or newer in the 3.11 series, plus the packages in `requirements.txt`. The generator itself only needs `numpy` and `pandas`; the EDA script also needs `matplotlib` and `seaborn`.
+Requirements: Python 3.11 or newer in the 3.11 series, plus the packages in `requirements.txt`. The generator itself only needs `numpy` and `pandas`; the EDA script also needs `matplotlib` and `seaborn`; the analysis script also needs `scipy` and `scikit-learn`.
 
 ```bash
 # from the project root
 pip install -r requirements.txt
 python src/data_generator.py
 python src/eda.py
+python src/analysis.py
 ```
 
 The generator:
@@ -88,7 +123,7 @@ The generator:
 - prints one line per table with its row and column counts;
 - is deterministic, so running it again overwrites the files with identical content.
 
-The EDA script takes no arguments, does not open any windows, and exits with a message if the data files are missing.
+The EDA and analysis scripts take no arguments, do not open any windows, and exit with a message if the data files are missing.
 
 All scripts run non-interactively from the project root and use paths relative to the project root, so run them from there, not from inside `src/`.
 
