@@ -19,7 +19,7 @@ Where in the course journey do learners lose interest, and which early engagemen
 1. **Data generation** (`src/data_generator.py`): create three related synthetic tables (learners, courses, enrollments). *(done)*
 2. **EDA** (`src/eda.py`): data quality checks, distributions, missing values, completion funnel, segment comparisons. *(done)*
 3. **Analysis / model** (`src/analysis.py`, `src/utils.py`): statistical tests for segment differences and a dropout classifier evaluated with a hold-out set and cross-validation. *(done)*
-4. **SQL**: queries for the funnel, segment completion rates and course-level engagement metrics.
+4. **SQL** (`sql/queries.sql`, `src/run_sql.py`): queries for the funnel, segment completion rates and course-level engagement metrics. *(done)*
 5. **Tests**: pytest checks for data integrity (keys, ranges, consistency between columns) and for the analysis helper functions in `src/utils.py`.
 
 ## Dataset (synthetic)
@@ -87,6 +87,25 @@ All numbers come from the script output when you run it; this README does not qu
 
 All numbers come from running the script; this README does not quote any results. Since the data is synthetic, model performance says something about the generator, not about real learners.
 
+## SQL analysis
+
+`sql/queries.sql` contains eight commented queries in the SQLite dialect. Each query is preceded by a comment line starting with `-- Q<n>:` that states the question it answers:
+
+| Query | Question |
+|-------|----------|
+| Q1 | Completion funnel (enrolled, started, 25%, 50%, 75%, completed) |
+| Q2 | Completion rate and first-week activity by device |
+| Q3 | Completion rate by acquisition channel and prior experience (groups with at least 40 enrollments) |
+| Q4 | Course-level engagement metrics (top 10 courses by completion rate) |
+| Q5 | Completion and dropout rate by first-week session bucket |
+| Q6 | Completion rate by course category and free vs. paid |
+| Q7 | Dropout week distribution with cumulative share (window function) |
+| Q8 | Enrollments and completion rate by enrollment month (first 12 months) |
+
+`src/run_sql.py` loads the three CSV files from `data/` into an in-memory SQLite database with `pandas.to_sql`, splits `queries.sql` into statements on the semicolon character, runs each one and prints the description and the first 10 rows of the result. Nothing is written to disk. Because statements are split on semicolons, comments in `queries.sql` must not contain that character. Query Q7 uses a window function, which needs SQLite 3.25 or newer (bundled with current Python 3.11 builds).
+
+Like the other scripts, it prints numbers straight from the query results, and this README does not quote any of them. As in the EDA, the full-course columns used in the queries are for description only and are not model features.
+
 ## Project structure
 
 ```
@@ -94,11 +113,14 @@ online-course-engagement/
 ├── README.md
 ├── requirements.txt
 ├── data_description.md
+├── sql/
+│   └── queries.sql
 ├── src/
 │   ├── data_generator.py
 │   ├── eda.py
 │   ├── utils.py
-│   └── analysis.py
+│   ├── analysis.py
+│   └── run_sql.py
 ├── data/            # created by the generator
 ├── figures/         # created by the EDA and analysis scripts
 └── reports/         # created by the analysis script (metrics.json)
@@ -106,7 +128,7 @@ online-course-engagement/
 
 ## How to run
 
-Requirements: Python 3.11 or newer in the 3.11 series, plus the packages in `requirements.txt`. The generator itself only needs `numpy` and `pandas`; the EDA script also needs `matplotlib` and `seaborn`; the analysis script also needs `scipy` and `scikit-learn`.
+Requirements: Python 3.11 or newer in the 3.11 series, plus the packages in `requirements.txt`. The generator itself only needs `numpy` and `pandas`; the EDA script also needs `matplotlib` and `seaborn`; the analysis script also needs `scipy` and `scikit-learn`; the SQL script needs only `pandas` and the standard library `sqlite3`.
 
 ```bash
 # from the project root
@@ -114,6 +136,7 @@ pip install -r requirements.txt
 python src/data_generator.py
 python src/eda.py
 python src/analysis.py
+python src/run_sql.py
 ```
 
 The generator:
@@ -123,7 +146,7 @@ The generator:
 - prints one line per table with its row and column counts;
 - is deterministic, so running it again overwrites the files with identical content.
 
-The EDA and analysis scripts take no arguments, do not open any windows, and exit with a message if the data files are missing.
+The EDA, analysis and SQL scripts take no arguments, do not open any windows, and exit with a message if the data files are missing.
 
 All scripts run non-interactively from the project root and use paths relative to the project root, so run them from there, not from inside `src/`.
 
