@@ -30,9 +30,9 @@ Two CSV tables are written to `data/`:
 | Table | Rows | Description |
 |-------|------|-------------|
 | `production_batches.csv` | 2000 | One row per inspected production batch, with context, process settings and defect counts |
-| `defects.csv` | at most 5000 (checked by the generator) | One row per defective unit found, with defect type, severity and repair cost |
+| `defects.csv` | 2821 (limit: at most 5000, checked by the generator) | One row per defective unit found, with defect type, severity and repair cost |
 
-Several effects are built into the generator so that root-cause analysis has something to find: a temperature drift on one machine, a diameter shift on another machine after a certain date, a lower-quality supplier, a higher defect rate on the night shift and for one operator. Whether and how strongly the analysis recovers these effects is reported only once the analysis has actually been run.
+Several effects are built into the generator so that root-cause analysis has something to find: a temperature drift on one machine, a diameter shift on another machine after a certain date, a lower-quality supplier, a higher defect rate on the night shift and for one operator. The Results section below reports how far the analysis picks these up.
 
 Full column descriptions are in [`data_description.md`](data_description.md).
 
@@ -45,15 +45,25 @@ pip install -r requirements.txt
 python src/data_generator.py
 python src/eda.py
 python src/analysis.py
+python src/run_sql.py
 ```
 
 The generator creates the `data/` folder if needed and overwrites the CSV files on each run (the output is identical every time because of the fixed seed). `src/analysis.py` creates `figures/` and `reports/` if needed.
 
-To run the tests (once they are added):
+## Tests
+
+Run the tests from the project root:
 
 ```bash
-pytest tests
+python -m pytest -q
 ```
+
+The tests live in `tests/` and do not need the CSV files or any figures; they generate the synthetic data in memory with the project seed. The last run reported 14 passed.
+
+| File | Content |
+|------|---------|
+| `tests/test_data_generator.py` | Table schemas, row counts and the 5000-row limit, value ranges, consistency between the two tables, reproducibility with the fixed seed |
+| `tests/test_utils.py` | p-chart limits, run rule, individuals chart and signal summary, Pareto table, chi-square group test, weighted-row expansion and feature preparation |
 
 ## Exploratory data analysis
 
@@ -74,11 +84,9 @@ Charts are saved to `figures/`:
 | `defects_by_type.png` | Number of defects per defect type |
 | `defect_rate_by_temperature.png` | Pooled defect rate by temperature bin |
 
-The EDA script only describes the data. Findings are not stated here; read them from the script output and charts after running it.
-
 ## Method (`src/analysis.py`)
 
-Reusable logic lives in `src/utils.py`; `src/analysis.py` orchestrates it, prints labelled results and writes the outputs. No results are quoted in this README: read them from the console output, the charts and `reports/metrics.json` after running the script.
+Reusable logic lives in `src/utils.py`; `src/analysis.py` orchestrates it, prints labelled results and writes the outputs. All numbers in the Results section come from the console output of the scripts and from `reports/metrics.json`.
 
 ### 1. SPC control charts
 
@@ -109,6 +117,140 @@ Caveats: process temperature and diameter partly reflect machine and date effect
 | `figures/spc_control_charts.png` | Daily p-chart, M07 diameter chart and M05 temperature chart with limits and signals |
 | `figures/root_cause_summary.png` | Pareto chart of repair cost by defect type and forest plot of GLM odds ratios |
 | `reports/metrics.json` | Data summary, SPC summaries, Pareto tables, chi-square tests, model metrics and top odds ratios |
+
+## SQL analysis
+
+`sql/queries.sql` contains eight analytical queries in the SQLite dialect over the two tables. Each query is preceded by a comment line starting with `-- Q<n>:` that states the question it answers.
+
+| Query | Question |
+|-------|----------|
+| Q1 | Pooled defect rate by shift |
+| Q2 | Pooled defect rate by supplier |
+| Q3 | Five machines with the highest pooled defect rate |
+| Q4 | Defect count, repair cost and cost share by defect type |
+| Q5 | Monthly pooled defect rate |
+| Q6 | Operators whose pooled rate is above the overall rate |
+| Q7 | Defect type mix by supplier (join of both tables) |
+| Q8 | Pooled defect rate by temperature band |
+
+`src/run_sql.py` loads `data/production_batches.csv` and `data/defects.csv` into an in-memory SQLite database with `pandas.to_sql`, splits `queries.sql` into statements, runs each one and prints the description and the first 10 rows of the result. No database file is created. Run `python src/data_generator.py` first so the CSV files exist.
+
+```bash
+python src/run_sql.py
+```
+
+Rates are pooled (total defects / total units inspected), as in the EDA. The SQL results match the pandas results of the EDA for shift, supplier, defect type and temperature.
+
+## Results
+
+All numbers below are taken from the script output and `reports/metrics.json` (synthetic data, seed 42).
+
+### Dataset overview
+
+- 2000 batches and 2821 defect rows; the overall pooled defect rate is 0.0282 (2.82%).
+- Total repair cost across all defects is 90,070.62 USD.
+- Data quality checks passed: no duplicate rows, no defects with an unknown batch id, and defect rows match `defects_count` in every batch.
+
+### Defect rate by factor
+
+| Factor | Level | Pooled defect rate |
+|--------|-------|--------------------|
+| Shift | Night | 0.0348 |
+| Shift | Morning | 0.0270 |
+| Shift | Afternoon | 0.0252 |
+| Supplier | Supplier_Z | 0.0404 |
+| Supplier | Supplier_X | 0.0261 |
+| Supplier | Supplier_Y | 0.0244 |
+| Machine | M07 (highest) | 0.0309 |
+| Machine | M09 (lowest) | 0.0256 |
+| Operator | OP13 (highest) | 0.0354 |
+| Operator | OP16 (lowest shown) | 0.0219 |
+
+Defect rate by temperature bin rises from 0.0249 (up to 195 deg C) to 0.0329 (202 to 205 deg C) and 0.0485 (above 205 deg C).
+
+Marginal chi-square tests of equal defect rate (p-values):
+
+| Factor | Levels | Chi-square | p-value |
+|--------|--------|-----------|---------|
+| shift | 3 | 52.35 | 0.000000 |
+| supplier | 3 | 124.38 | 0.000000 |
+| operator_id | 20 | 34.60 | 0.015583 |
+| machine_id | 9 | 11.12 | 0.195019 |
+| line | 3 | 1.43 | 0.490138 |
+| product_type | 3 | 0.11 | 0.945515 |
+
+![Pooled defect rate by machine, shift and supplier](figures/defect_rate_by_factor.png)
+
+### SPC control charts
+
+Baseline is the first 100 days (up to 2025-04-11).
+
+| Chart | Baseline signals | Monitoring points | Monitoring signals | First monitoring signal |
+|-------|------------------|-------------------|--------------------|-------------------------|
+| Daily p-chart (centre line 0.02726) | 4 of 100 points | 150 | 3 (2 beyond limits, 1 run rule) | 2025-04-15 |
+| M07 average diameter | 0 | 127 | 55 (6 beyond limits, 53 run rule) | 2025-05-18 |
+| M05 temperature | 0 | 141 | 14 (1 beyond limits, 14 run rule) | 2025-05-27 |
+
+(A point can trigger both rules, so the rule counts can add up to more than the number of signals.)
+
+![SPC control charts](figures/spc_control_charts.png)
+
+### Root causes and cost
+
+- By count, Scratch is the largest defect type (804 defects, 28.5%), followed by Dimensional (569, 20.2%).
+- By repair cost, Crack is the largest (36,393.81 USD, 40.4% of total cost) although it accounts for 504 defects (17.9% of the count). Crack, Dimensional and Porosity together make up 84.8% of the cost; Scratch accounts for only 9.7% of the cost.
+- Supplier_Z produced 194 Crack defects out of 748 defects, against 190 out of 1334 for Supplier_X and 120 out of 739 for Supplier_Y.
+
+Binomial GLM odds ratios (training batches, selected rows with 95% CI):
+
+| Term | Odds ratio | 95% CI | p-value |
+|------|-----------|--------|---------|
+| supplier_Supplier_Z | 1.4615 | 1.3169 to 1.6221 | 0.0000 |
+| temp_excess_c (per +1 deg C) | 1.0458 | 1.0286 to 1.0634 | 0.0000 |
+| shift_Night | 1.3335 | 1.1932 to 1.4903 | 0.0000 |
+| supplier_Supplier_Y | 0.8611 | 0.7737 to 0.9583 | 0.0061 |
+| operator_id_OP13 | 1.4189 | 1.0990 to 1.8320 | 0.0073 |
+| machine_id_M05 | 0.8478 | 0.7118 to 1.0097 | 0.0641 |
+| diameter_dev_0p01mm (per +0.01 mm) | 1.0226 | 0.9956 to 1.0504 | 0.1011 |
+
+The Pearson dispersion ratio is 1.055.
+
+### Model quality
+
+| Set | ROC AUC | Log loss | Constant-rate log loss | Observed defects | Expected defects |
+|-----|---------|----------|------------------------|------------------|------------------|
+| Train (1500 batches) | 0.5805 | 0.1296 | 0.1308 | 2164 | 2167.1 |
+| Test (500 batches) | 0.5715 | 0.1205 | 0.1214 | 657 | 721.9 |
+
+![Root-cause summary: repair cost Pareto and GLM odds ratios](figures/root_cause_summary.png)
+
+## Conclusions
+
+- **Supplier, shift and temperature stand out.** Supplier_Z has the highest pooled defect rate (0.0404 vs 0.0261 for Supplier_X and 0.0244 for Supplier_Y), the night shift is higher than the other shifts (0.0348 vs 0.0270 and 0.0252), and the defect rate rises with process temperature. The chi-square tests for supplier and shift are significant, and in the GLM Supplier_Z (OR 1.4615), Night shift (OR 1.3335) and temperature (OR 1.0458 per +1 deg C) keep confidence intervals that exclude 1 after adjusting for the other factors.
+- **One operator stands out, with weaker evidence.** OP13 has the highest operator rate (0.0354) and an odds ratio of 1.4189 (p = 0.0073). The operator chi-square test is significant (p = 0.015583), but it covers 20 operators and several are tested at once, so this is weaker evidence than for supplier and shift.
+- **Machine and line differences are not supported as a marginal effect.** The machine chi-square test (p = 0.195019) and the line test (p = 0.490138) do not show a difference in defect rate, and product type shows none either (p = 0.945515). The M07 and M05 process changes are visible in the control charts rather than as a clear difference in the overall machine defect rate.
+- **The process is not in statistical control for the charted variables.** M07 average diameter had no baseline signals but 55 monitoring signals out of 127 points (first on 2025-05-18). M05 temperature had no baseline signals but 14 monitoring signals out of 141 points (first on 2025-05-27). The daily p-chart had few signals in the monitoring phase (3 of 150 points), and 4 signals already in the 100-day baseline, so it gives a weak signal compared with the individuals charts.
+- **Cost priorities differ from count priorities.** Crack is the most expensive type (40.4% of repair cost), while Scratch is the most frequent but contributes only 9.7% of the cost.
+- **Prediction is weak.** The test ROC AUC is 0.5715 and the test log loss (0.1205) is only slightly below the constant-rate baseline (0.1214). The model is useful for describing associations, not for predicting which batch will have defects.
+
+## Limitations & next steps
+
+**Limitations**
+
+- **The data is synthetic.** It is generated by this project's own code, and the effects the analysis finds were built in on purpose. The results show that the methods can recover such effects, not that any real factory behaves this way.
+- Chi-square tests are marginal and treat units as independent, so they ignore confounding between factors. Several operator and machine comparisons are made at once without multiple-testing correction.
+- The GLM odds ratios share information between machine, temperature and diameter, so individual coefficients should be read with care. The dispersion ratio (1.055) is close to 1, so the intervals are not strongly over-optimistic, but this applies only to this dataset.
+- On the test batches the model expects 721.9 defects against 657 observed, an over-prediction of about 65 defects, so its calibration on the held-out batches is imperfect.
+- The p-chart has 4 baseline signals out of 100 points. The baseline period may therefore not be perfectly stable, or the binomial limits may be slightly narrow for these data.
+- M05 and M07 were chosen for the individuals charts from knowledge of the generator, so the signals there are not independent discoveries.
+
+**Next steps**
+
+- Add a multiple-testing correction for the operator comparisons and test interactions (for example supplier by temperature, or machine by date).
+- Add charts for all machines, or use a multivariate or CUSUM/EWMA chart to detect small shifts earlier.
+- Try a model with batch-level overdispersion or random effects (for example operator as a random effect) and compare it with the current GLM.
+- Update the scikit-learn logistic regression call: the last run printed a `FutureWarning` about the deprecated `penalty` argument.
+- Validate the workflow on real production data, where assumptions such as independence of units and stable inspection practice would have to be checked.
 
 ---
 
