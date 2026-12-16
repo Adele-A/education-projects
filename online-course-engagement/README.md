@@ -20,7 +20,7 @@ Where in the course journey do learners lose interest, and which early engagemen
 2. **EDA** (`src/eda.py`): data quality checks, distributions, missing values, completion funnel, segment comparisons. *(done)*
 3. **Analysis / model** (`src/analysis.py`, `src/utils.py`): statistical tests for segment differences and a dropout classifier evaluated with a hold-out set and cross-validation. *(done)*
 4. **SQL** (`sql/queries.sql`, `src/run_sql.py`): queries for the funnel, segment completion rates and course-level engagement metrics. *(done)*
-5. **Tests**: pytest checks for data integrity (keys, ranges, consistency between columns) and for the analysis helper functions in `src/utils.py`.
+5. **Tests** (`tests/`): pytest checks for data integrity (keys, ranges, consistency between columns) and for the helper functions in `src/utils.py`. *(done)*
 
 ## Dataset (synthetic)
 
@@ -106,6 +106,20 @@ All numbers come from running the script; this README does not quote any results
 
 Like the other scripts, it prints numbers straight from the query results, and this README does not quote any of them. As in the EDA, the full-course columns used in the queries are for description only and are not model features.
 
+## Tests
+
+The `tests/` folder contains pytest checks that run in a few seconds:
+
+- `tests/test_data_generator.py`: column names, row counts, unique keys and valid foreign keys, value ranges, consistency between columns (`completed` vs. `progress_pct`, `dropout_week`, `n_sessions`) and determinism of the generator with seed 42;
+- `tests/test_utils.py`: `build_dataset`, `prepare_features` (including the leakage check), `build_model`, `compute_metrics`, `precision_at_top_fraction` and `chi_square_test` from `src/utils.py`.
+
+The tests generate the synthetic tables in memory with the project's own generator, so they do not need the `data/` folder, the figures or the other scripts to have been run first, and they write no files.
+
+```bash
+# from the project root
+python -m pytest -q
+```
+
 ## Project structure
 
 ```
@@ -121,6 +135,9 @@ online-course-engagement/
 │   ├── utils.py
 │   ├── analysis.py
 │   └── run_sql.py
+├── tests/
+│   ├── test_data_generator.py
+│   └── test_utils.py
 ├── data/            # created by the generator
 ├── figures/         # created by the EDA and analysis scripts
 └── reports/         # created by the analysis script (metrics.json)
@@ -128,7 +145,7 @@ online-course-engagement/
 
 ## How to run
 
-Requirements: Python 3.11 or newer in the 3.11 series, plus the packages in `requirements.txt`. The generator itself only needs `numpy` and `pandas`; the EDA script also needs `matplotlib` and `seaborn`; the analysis script also needs `scipy` and `scikit-learn`; the SQL script needs only `pandas` and the standard library `sqlite3`.
+Requirements: Python 3.11 or newer in the 3.11 series, plus the packages in `requirements.txt`. The generator itself only needs `numpy` and `pandas`; the EDA script also needs `matplotlib` and `seaborn`; the analysis script also needs `scipy` and `scikit-learn`; the SQL script needs only `pandas` and the standard library `sqlite3`; the tests need `pytest`.
 
 ```bash
 # from the project root
@@ -137,6 +154,7 @@ python src/data_generator.py
 python src/eda.py
 python src/analysis.py
 python src/run_sql.py
+python -m pytest -q
 ```
 
 The generator:
