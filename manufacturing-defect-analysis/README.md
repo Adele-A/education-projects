@@ -32,13 +32,13 @@ Two CSV tables are written to `data/`:
 | `production_batches.csv` | 2000 | One row per inspected production batch, with context, process settings and defect counts |
 | `defects.csv` | 2821 (limit: at most 5000, checked by the generator) | One row per defective unit found, with defect type, severity and repair cost |
 
-Several effects are built into the generator so that root-cause analysis has something to find: a temperature drift on one machine, a diameter shift on another machine after a certain date, a lower-quality supplier, a higher defect rate on the night shift and for one operator. The Results section below reports how far the analysis picks these up.
+Several effects are built into the generator so that root-cause analysis has something to find: a temperature drift on one machine, a diameter shift on another machine after a certain date, a lower-quality supplier, a higher defect rate on the night shift and for one operator. The Results section below shows how well the analysis recovers these effects.
 
 Full column descriptions are in [`data_description.md`](data_description.md).
 
 ## How to run
 
-Run everything from the project root.
+Run everything from the project root. The project targets Python 3.11; using a virtual environment for the installed packages is recommended.
 
 ```bash
 pip install -r requirements.txt
@@ -48,7 +48,7 @@ python src/analysis.py
 python src/run_sql.py
 ```
 
-The generator creates the `data/` folder if needed and overwrites the CSV files on each run (the output is identical every time because of the fixed seed). `src/analysis.py` creates `figures/` and `reports/` if needed.
+Run the generator first: the other three scripts read the CSV files it writes. The generator creates the `data/` folder if needed and overwrites the CSV files on each run (the output is identical every time because of the fixed seed). `src/analysis.py` creates `figures/` and `reports/` if needed.
 
 ## Tests
 
