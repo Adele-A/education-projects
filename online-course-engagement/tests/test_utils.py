@@ -1,7 +1,7 @@
 """Tests for the helper functions in src/utils.py (SYNTHETIC data).
 
-A dataset is generated in memory with the project's generator, so no files
-from data/ or figures are needed.
+A dataset is generated in memory with the project's generator, so the CSV
+files in the data folder and the figures are not needed.
 """
 
 import sys
