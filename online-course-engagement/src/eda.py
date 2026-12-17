@@ -18,9 +18,13 @@ import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
 import seaborn as sns  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import utils  # noqa: E402
+
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 DATA_DIR = PROJECT_DIR / "data"
 FIGURES_DIR = PROJECT_DIR / "figures"
+TABLE_FILES = ["learners.csv", "courses.csv", "enrollments.csv"]
 
 # Progress thresholds (in % of lessons) used for the completion funnel
 FUNNEL_STAGES = [
@@ -45,19 +49,12 @@ def section(title: str) -> None:
 
 def load_tables() -> dict:
     """Read the three CSV files; exit with a clear message if they are missing."""
-    files = {"learners": "learners.csv", "courses": "courses.csv",
-             "enrollments": "enrollments.csv"}
-    missing = [f for f in files.values() if not (DATA_DIR / f).exists()]
+    missing = [f for f in TABLE_FILES if not (DATA_DIR / f).exists()]
     if missing:
         print(f"Missing files in data/: {', '.join(missing)}. "
               "Run 'python src/data_generator.py' first.")
         sys.exit(1)
-    return {
-        "learners": pd.read_csv(DATA_DIR / files["learners"], parse_dates=["signup_date"]),
-        "courses": pd.read_csv(DATA_DIR / files["courses"]),
-        "enrollments": pd.read_csv(DATA_DIR / files["enrollments"],
-                                   parse_dates=["enroll_date"]),
-    }
+    return utils.load_tables(DATA_DIR)
 
 
 def completion_rate_by(df: pd.DataFrame, col: str) -> pd.DataFrame:
