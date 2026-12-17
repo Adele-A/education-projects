@@ -19,12 +19,12 @@ and what reorder point protects against stockouts without tying up excess cash.
 ## Plan of the work
 
 1. **Data generation**: create synthetic product and monthly sales tables (`src/data_generator.py`).
-2. **EDA**: check distributions, demand concentration, seasonality and data quality.
-3. **Analysis / model**:
+2. **EDA**: check distributions, demand concentration, seasonality and data quality (`src/eda.py`).
+3. **Analysis / model** (`src/analysis.py`, helpers in `src/utils.py`):
    - ABC classification from cumulative revenue share.
    - XYZ classification from the coefficient of variation of monthly demand.
    - Safety stock and reorder point per SKU (service level, lead time, demand variability).
-4. **SQL**: queries that reproduce the revenue aggregation and the ABC/XYZ summary (`sql/`).
+4. **SQL**: queries that reproduce the revenue aggregation and the ABC/XYZ summary (`sql/queries.sql`, `src/run_sql.py`).
 5. **Tests**: pytest checks for the generator and the classification logic (`tests/`).
 
 ## Dataset (synthetic)
@@ -39,15 +39,96 @@ real company data. Two CSV tables are written to `data/`:
 
 See `data_description.md` for every column.
 
+## Exploratory data analysis
+
+`src/eda.py` loads both CSV files and:
+
+- prints the shape, data types, missing values and descriptive statistics of each table;
+- runs data quality checks (duplicates, negative values, orphan SKUs, zero-sales months);
+- builds a per-SKU summary (total units and revenue, mean and standard deviation of monthly
+  units, coefficient of variation, stock cover in months);
+- prints five aggregations: revenue and units by category, revenue concentration (Pareto),
+  total monthly revenue and units, demand variability (CV) bands, and stock cover compared
+  with lead time;
+- saves four charts to `figures/`: `revenue_pareto.png`, `monthly_revenue.png`,
+  `cv_distribution.png` and `revenue_by_category.png`.
+
+All numbers are printed by the script at run time; see its console output for the results.
+
+## Method
+
+`src/analysis.py` applies the following rules (reusable functions live in `src/utils.py`).
+This is a rule-based inventory analysis, so there is no model training and no train/test split.
+
+1. **Per-SKU statistics**: total revenue, mean and standard deviation of monthly units over
+   the 24 months, and the coefficient of variation (CV = std / mean).
+2. **ABC classification**: SKUs are ranked by total revenue. A SKU is **A** if the cumulative
+   revenue share of all higher-ranked SKUs is below 80%, **B** if below 95%, otherwise **C**.
+3. **XYZ classification**: **X** if CV <= 0.5 (stable), **Y** if CV <= 1.0 (variable),
+   **Z** above that (erratic). A SKU with no demand (undefined CV) is treated as Z.
+4. **Matrix and policy**: the two classes form nine cells (AX ... CZ), each with a suggested
+   inventory policy printed by the script.
+5. **Safety stock**: `z * std_monthly_units * sqrt(lead_time_days / 30)`, where z is the normal
+   quantile of the target service level (95%). Demand periods are assumed independent and
+   lead time is treated as fixed.
+6. **Reorder point**: `mean_monthly_units * lead_time_days / 30 + safety stock`
+   (both rounded up to whole units).
+7. **Replenishment flag**: a SKU is flagged when `current_stock <= reorder_point`. The data
+   has no open purchase orders, so stock on order is not considered.
+
+Outputs:
+
+- console report with the class distribution, the 3x3 matrix, policies, reorder statistics
+  and the top flagged A-class SKUs;
+- charts in `figures/`: `abc_xyz_matrix.png` (SKU counts and revenue share per cell) and
+  `replenishment_by_class.png` (share of SKUs at or below the reorder point per class);
+- `reports/metrics.json` with class counts, revenue shares, flagged SKUs, shortfall and
+  safety stock value.
+
+All numbers come from the script output at run time; none are quoted here.
+
+## SQL analysis
+
+`sql/queries.sql` contains seven queries in the SQLite dialect over the two CSV tables.
+Each query is preceded by a comment line `-- Q<n>: ...` that states the question it answers:
+
+| Query | Question |
+|---|---|
+| Q1 | Revenue, units and revenue share by product category |
+| Q2 | Revenue and units by year and quarter |
+| Q3 | Top 10 SKUs by revenue with cumulative revenue share |
+| Q4 | SKU count and revenue share per ABC class (cumulative-share rule with window functions) |
+| Q5 | 3x3 ABC/XYZ matrix of SKU counts |
+| Q6 | Share of SKUs per category whose stock covers less than their lead time demand |
+| Q7 | SKUs with the most zero-sales months (intermittent demand) |
+
+`src/run_sql.py` loads both CSV files into an in-memory SQLite database with `pandas.to_sql`,
+splits `queries.sql` into statements, runs each one and prints its description and the first
+rows of the result. Nothing is written to disk.
+
+Notes:
+
+- SQLite has no standard deviation function, so the XYZ class in Q5 compares the squared
+  coefficient of variation (sample variance / mean squared) with the squared thresholds.
+  This gives the same rule as the Python code (CV <= 0.5 is X, CV <= 1.0 is Y).
+- Safety stock and reorder point are not repeated in SQL because they need a square root
+  and a normal quantile. They are calculated in `src/analysis.py`.
+- Queries are separated by semicolons, so comments in the file must not contain one.
+
+All numbers come from the script output at run time; none are quoted here.
+
 ## How to run
 
 ```bash
 pip install -r requirements.txt
 python src/data_generator.py
+python src/eda.py
+python src/analysis.py
+python src/run_sql.py
 ```
 
 All scripts run non-interactively from the project root. The generator creates the `data/`
-folder if needed.
+folder, the EDA script creates `figures/`, and the analysis script creates `reports/` if needed.
 
 ---
 
