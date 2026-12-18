@@ -117,6 +117,22 @@ Notes:
 
 All numbers come from the script output at run time; none are quoted here.
 
+## Tests
+
+The `tests/` folder contains pytest checks that run in a few seconds and do not need the CSV
+files or the charts (they generate small amounts of synthetic data in memory):
+
+- `tests/test_data_generator.py`: columns, row counts, unique SKU ids, value ranges,
+  non-negative sales and reproducibility with a fixed seed;
+- `tests/test_utils.py`: ABC and XYZ classification on hand-made examples, service level z,
+  safety stock and reorder point formulas, and the policy columns on generated data.
+
+Run them from the project root:
+
+```bash
+python -m pytest -q
+```
+
 ## How to run
 
 ```bash
@@ -125,6 +141,7 @@ python src/data_generator.py
 python src/eda.py
 python src/analysis.py
 python src/run_sql.py
+python -m pytest -q
 ```
 
 All scripts run non-interactively from the project root. The generator creates the `data/`
