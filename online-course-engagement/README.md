@@ -21,6 +21,7 @@ Where in the course journey do learners lose interest, and which early engagemen
 3. **Analysis / model** (`src/analysis.py`, `src/utils.py`): statistical tests for segment differences and a dropout classifier evaluated with a hold-out set and cross-validation. *(done)*
 4. **SQL** (`sql/queries.sql`, `src/run_sql.py`): queries for the funnel, segment completion rates and course-level engagement metrics. *(done)*
 5. **Tests** (`tests/`): pytest checks for data integrity (keys, ranges, consistency between columns) and for the helper functions in `src/utils.py`. *(done)*
+6. **Results and conclusions** (this README): key numbers from the script output, figures, conclusions and limitations. *(done)*
 
 ## Dataset (synthetic)
 
@@ -54,7 +55,7 @@ The full column-level description is in [data_description.md](data_description.m
   - `completion_by_course_type.png`
   - `first_week_sessions_vs_completion.png`
 
-All numbers come from the script output when you run it; this README does not quote any results. Because `completed`, `progress_pct`, `n_sessions` and similar columns describe the whole course, they are only used for description here. They must not be used as features when predicting dropout after week 1 (see [data_description.md](data_description.md)).
+All numbers come from the script output when you run it. Because `completed`, `progress_pct`, `n_sessions` and similar columns describe the whole course, they are only used for description here. They must not be used as features when predicting dropout after week 1 (see [data_description.md](data_description.md)).
 
 ## Method: dropout analysis and model
 
@@ -85,7 +86,7 @@ All numbers come from the script output when you run it; this README does not qu
 - `figures/permutation_importance.png`: feature importance of the best model;
 - `reports/metrics.json`: dataset info, split settings, cross-validation and hold-out metrics, importances and test results.
 
-All numbers come from running the script; this README does not quote any results. Since the data is synthetic, model performance says something about the generator, not about real learners.
+Since the data is synthetic, model performance says something about the generator, not about real learners.
 
 ## SQL analysis
 
@@ -104,7 +105,7 @@ All numbers come from running the script; this README does not quote any results
 
 `src/run_sql.py` loads the three CSV files from `data/` into an in-memory SQLite database with `pandas.to_sql`, splits `queries.sql` into statements on the semicolon character, runs each one and prints the description and the first 10 rows of the result. Nothing is written to disk. Because statements are split on semicolons, comments in `queries.sql` must not contain that character. Query Q7 uses a window function, which needs SQLite 3.25 or newer (bundled with current Python 3.11 builds).
 
-Like the other scripts, it prints numbers straight from the query results, and this README does not quote any of them. As in the EDA, the full-course columns used in the queries are for description only and are not model features.
+As in the EDA, the full-course columns used in the queries are for description only and are not model features.
 
 ## Tests
 
@@ -113,12 +114,93 @@ The `tests/` folder contains pytest checks that run in a few seconds:
 - `tests/test_data_generator.py`: column names, row counts, unique keys and valid foreign keys, value ranges, consistency between columns (`completed` vs. `progress_pct`, `dropout_week`, `n_sessions`) and determinism of the generator with seed 42;
 - `tests/test_utils.py`: `build_dataset`, `prepare_features` (including the leakage check), `build_model`, `compute_metrics`, `precision_at_top_fraction` and `chi_square_test` from `src/utils.py`.
 
-The tests generate the synthetic tables in memory with the project's own generator, so they do not need the `data/` folder, the figures or the other scripts to have been run first, and they write no files.
+The tests generate the synthetic tables in memory with the project's own generator, so they do not need the `data/` folder, the figures or the other scripts to have been run first, and they write no files. The last run reported 13 passed.
 
 ```bash
 # from the project root
 python -m pytest -q
 ```
+
+## Results
+
+All numbers below are copied from the console output of `src/eda.py`, `src/analysis.py` and `src/run_sql.py` (synthetic data, seed 42). The first-week sessions values are from the EDA and from SQL query Q5.
+
+### Completion funnel and dropout timing
+
+- 4500 enrollments; 1811 reached the **Completed** stage (40.2% of enrollments). The dropout rate is 0.598.
+- 2608 enrollments reached 50% (58.0%) and 1941 reached 75% (43.1%).
+- Dropout week of non-completers: week 1 accounts for 27.1% of dropouts, weeks 1-3 for 62.8% (cumulative, Q7), and weeks 1-4 for 76.7%.
+
+### Completion rate by segment and course type
+
+| Dimension | Highest | Lowest |
+|-----------|---------|--------|
+| Device | Desktop 0.440 | Tablet 0.369 (Mobile 0.373) |
+| Acquisition channel | Referral 0.478 | Paid Ads 0.354 |
+| Prior experience | Experienced 0.453 | No experience 0.366 |
+| Country | Poland 0.461 | United Kingdom 0.379 |
+| Category | Business 0.428 | Programming 0.376 |
+| Difficulty | Beginner 0.501 | Advanced 0.290 |
+| Pricing | Paid 0.439 | Free 0.295 |
+
+Chi-square tests (Cramer's V in brackets; p-values are printed rounded to 4 decimals): device p = 0.0000 (0.0681), acquisition channel p = 0.0000 (0.0865), prior experience p = 0.0002 (0.0624), difficulty p = 0.0000 (0.1663), pricing p = 0.0000 (0.1270). Country (p = 0.1820, V = 0.0474) and category (p = 0.1405, V = 0.0392) are not significant at the usual 0.05 level.
+
+### First-week activity
+
+![Completion rate by first-week sessions](figures/first_week_sessions_vs_completion.png)
+
+- Completion rate rises from 0.157 for learners with 0 first-week sessions to 0.929 for those with 8 or more.
+- SQL buckets (Q5): 0 sessions 0.157, 1-2 sessions 0.260, 3-4 sessions 0.516, 5+ sessions 0.818.
+- Completers average 3.75 first-week sessions vs. 1.77 for dropouts. Medians are 3.0 vs. 2.0, with a Mann-Whitney U p-value of 3.796e-195.
+
+### Course type
+
+![Completion rate by course type](figures/completion_by_course_type.png)
+
+### Dropout model
+
+Train rows: 3600, test rows: 900 (stratified, random_state=42).
+
+| Model | CV ROC AUC (5-fold, train) | Hold-out ROC AUC | Hold-out PR AUC | Precision | Recall | Brier | Top 20% precision (lift) |
+|-------|---------------------------|------------------|-----------------|-----------|--------|-------|--------------------------|
+| Baseline: first-week sessions only | 0.756 +/- 0.010 | 0.764 | 0.786 | 0.715 | 0.890 | 0.188 | 0.861 (1.44) |
+| Logistic regression | 0.778 +/- 0.014 | 0.786 | 0.829 | 0.733 | 0.840 | 0.182 | 0.867 (1.45) |
+| Gradient boosting | 0.771 +/- 0.017 | 0.778 | 0.816 | 0.726 | 0.851 | 0.185 | 0.894 (1.50) |
+
+The base rate of dropout in the hold-out set is 0.598. The best model by cross-validated ROC AUC is **Logistic regression**.
+
+![ROC curves](figures/roc_curves.png)
+
+Permutation importance on the hold-out set (drop in ROC AUC): `first_week_sessions` 0.2261, `difficulty` 0.0598, `device` 0.0067, `prior_experience` 0.0048, `duration_weeks` 0.0045, `is_free` 0.0044. All other features are 0.0014 or lower.
+
+![Permutation importance](figures/permutation_importance.png)
+
+## Conclusions
+
+- **Most learners do not finish.** Only 40.2% of enrollments reach completion, and 62.8% of all dropouts leave within the first three course weeks, so early intervention has the most room to act.
+- **First-week activity is the strongest early signal.** Completion rises steadily with first-week sessions (0.157 at 0 sessions, 0.929 at 8 or more), and it is by far the most important feature in the model (0.2261 drop in ROC AUC, against 0.0598 for the next feature).
+- **Course difficulty matters more than learner attributes.** Completion is 0.501 for Beginner and 0.290 for Advanced courses, and difficulty is the second most important feature. Device, channel and prior experience differ significantly, but their Cramer's V values (0.0624 to 0.0865) are small.
+- **Country and category show no significant difference** in the chi-square tests (p = 0.1820 and p = 0.1405), so the data does not support targeting by these segments.
+- **Free courses have lower completion** (0.295 vs. 0.439 for paid). Q6 shows that free courses appear only in the Data Science, Marketing and Programming categories, so the free vs. paid gap is partly mixed with course category and difficulty and should not be read as a pure price effect.
+- **The model adds a modest gain over a one-feature baseline.** Logistic regression on all early features reaches a hold-out ROC AUC of 0.786 vs. 0.764 for the baseline, and the cross-validation scores (0.778 vs. 0.756) agree in direction. Gradient boosting did not beat logistic regression in cross-validation (0.771 vs. 0.778).
+- **Prioritizing the highest-risk 20% is useful.** In that group, precision is 0.867 for logistic regression (lift 1.45) against a base rate of 0.598. Gradient boosting reaches 0.894 (lift 1.50) there, but it was not selected because model choice follows cross-validated ROC AUC.
+
+## Limitations & next steps
+
+**Limitations**
+- **The data is synthetic.** It comes from the project's own generator, so all patterns, effect sizes and model scores describe the generator's assumptions, not real learners or platforms. Nothing here should be used for real business decisions.
+- **The results are associations, not causal effects.** A learner with more first-week sessions completes more often, but the analysis does not show that pushing learners to log in more would raise completion.
+- **Segment effects are partly mixed.** Free vs. paid, category and difficulty are not independent, and the segment comparisons are one-dimensional.
+- **A single hold-out split.** Hold-out metrics come from one 80/20 split of 900 test rows, and the cross-validation standard deviations (0.010 to 0.017) show the scores vary between folds.
+- **Fixed threshold, no calibration study.** Precision and recall are reported at a 0.5 threshold, which was not tuned for a specific intervention cost. Models were used with default or near-default settings and were not tuned.
+- **Only week-1 information.** The model does not use later behavior, so it cannot update its prediction as the course goes on.
+
+**Next steps**
+- Tune the decision threshold and hyperparameters with nested cross-validation, and check probability calibration.
+- Add interaction terms (for example difficulty by first-week sessions) and compare with the gradient boosting model.
+- Build a second model at the end of week 2 or 3 to see how much accuracy improves with more observed behavior.
+- Estimate the value of an intervention (cost per contact vs. expected retained learners) to choose the share of learners to contact.
+- If real data becomes available, repeat the analysis and validate the findings before drawing any conclusion.
 
 ## Project structure
 
