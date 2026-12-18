@@ -38,13 +38,29 @@ WEATHER_DEMAND_FACTOR = np.array([1.00, 0.85, 0.45, 0.15])
 WEATHER_HUMIDITY = np.array([50.0, 62.0, 78.0, 90.0])
 
 
-def gauss(x, mu, sigma):
-    """Unnormalised Gaussian bump used to build hourly demand profiles."""
+def gauss(x: np.ndarray, mu: float, sigma: float) -> np.ndarray:
+    """Unnormalised Gaussian bump used to build hourly demand profiles.
+
+    Args:
+        x: Input values (e.g. hour of day or feels-like temperature).
+        mu: Centre of the bump.
+        sigma: Width of the bump.
+
+    Returns:
+        Array with the same shape as ``x``, values in (0, 1].
+    """
     return np.exp(-0.5 * ((x - mu) / sigma) ** 2)
 
 
-def season_from_month(month):
-    """Meteorological season (northern hemisphere)."""
+def season_from_month(month: int) -> str:
+    """Return the meteorological season (northern hemisphere) for a month.
+
+    Args:
+        month: Calendar month, 1 to 12.
+
+    Returns:
+        One of ``spring``, ``summer``, ``autumn`` or ``winter``.
+    """
     if month in (3, 4, 5):
         return "spring"
     if month in (6, 7, 8):
@@ -54,8 +70,20 @@ def season_from_month(month):
     return "winter"
 
 
-def simulate_weather(rng, timestamps):
-    """Simulate hourly weather category, temperature, humidity, wind, feels-like."""
+def simulate_weather(
+    rng: np.random.Generator, timestamps: pd.DatetimeIndex
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Simulate hourly weather category, temperature, humidity, wind, feels-like.
+
+    Args:
+        rng: Seeded random generator used for all draws.
+        timestamps: Consecutive hourly timestamps, length a multiple of 24.
+
+    Returns:
+        Tuple ``(hourly_state, temp, feels, humidity, wind)`` of arrays with
+        one value per hour. ``hourly_state`` holds integer indices into
+        ``WEATHER_STATES``.
+    """
     n_hours = len(timestamps)
     n_days = n_hours // 24
     hour = timestamps.hour.to_numpy()
@@ -101,8 +129,27 @@ def simulate_weather(rng, timestamps):
     return hourly_state, temp, feels, humidity, wind
 
 
-def simulate_demand(rng, timestamps, state, feels, wind, working_day):
-    """Simulate casual and registered hourly rental counts."""
+def simulate_demand(
+    rng: np.random.Generator,
+    timestamps: pd.DatetimeIndex,
+    state: np.ndarray,
+    feels: np.ndarray,
+    wind: np.ndarray,
+    working_day: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Simulate casual and registered hourly rental counts.
+
+    Args:
+        rng: Seeded random generator used for all draws.
+        timestamps: Consecutive hourly timestamps, length a multiple of 24.
+        state: Hourly weather state indices (see ``simulate_weather``).
+        feels: Hourly feels-like temperature in degrees Celsius.
+        wind: Hourly wind speed in km/h.
+        working_day: Boolean array, True for working days.
+
+    Returns:
+        Tuple ``(casual, registered)`` of integer count arrays, one value per hour.
+    """
     n_hours = len(timestamps)
     hour = timestamps.hour.to_numpy().astype(float)
     day_idx = np.repeat(np.arange(n_hours // 24), 24)
@@ -127,16 +174,29 @@ def simulate_demand(rng, timestamps, state, feels, wind, working_day):
     mu_registered = 120.0 * reg_profile * env
     mu_casual = 50.0 * cas_profile * env * temp_factor  # casual users are more weather sensitive
 
-    def overdispersed_counts(mu, r=8.0):
-        """Negative binomial draw with mean mu and dispersion r."""
+    def overdispersed_counts(mu: np.ndarray, r: float = 8.0) -> np.ndarray:
+        """Negative binomial draw with mean mu and dispersion r.
+
+        Args:
+            mu: Expected counts per hour.
+            r: Dispersion parameter; smaller values mean more overdispersion.
+
+        Returns:
+            Integer array of simulated counts.
+        """
         mu = np.maximum(mu, 1e-6)
         return rng.negative_binomial(r, r / (r + mu))
 
     return overdispersed_counts(mu_casual), overdispersed_counts(mu_registered)
 
 
-def generate_bike_rentals():
-    """Build the full hourly rentals table."""
+def generate_bike_rentals() -> pd.DataFrame:
+    """Build the full hourly rentals table.
+
+    Returns:
+        DataFrame with one row per hour and the 17 columns listed in
+        ``data_description.md``.
+    """
     rng = np.random.default_rng(SEED)
     timestamps = pd.date_range(START_DATE, periods=N_DAYS * 24, freq="h")
 
@@ -170,7 +230,8 @@ def generate_bike_rentals():
     return df
 
 
-def main():
+def main() -> None:
+    """Generate the synthetic dataset and save it to data/bike_rentals.csv."""
     os.makedirs(DATA_DIR, exist_ok=True)
     df = generate_bike_rentals()
     assert len(df) <= 5000, "Table exceeds the 5000-row limit"
