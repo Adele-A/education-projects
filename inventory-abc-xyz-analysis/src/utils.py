@@ -21,6 +21,9 @@ POLICIES = {
     "CZ": "Low value, erratic: candidate for range reduction or order-on-demand",
 }
 
+# Scalar or column-like input accepted by the inventory formulas
+ArrayLike = float | np.ndarray | pd.Series
+
 
 def sku_demand_stats(products: pd.DataFrame, sales: pd.DataFrame) -> pd.DataFrame:
     """Build one row per SKU: revenue, mean/std of monthly units, CV, plus master data."""
@@ -77,19 +80,25 @@ def service_level_z(service_level: float) -> float:
     return float(norm.ppf(service_level))
 
 
-def safety_stock(std_monthly_units, lead_time_days, z: float):
-    """Safety stock = z * demand std over the lead time.
+def safety_stock(std_monthly_units: ArrayLike, lead_time_days: ArrayLike,
+                 z: float) -> np.ndarray:
+    """Safety stock = z * demand std over the lead time, in units.
 
     Monthly std is scaled to the lead time with the square-root rule
     (independent periods). Lead time itself is treated as fixed.
+    Accepts scalars or column-like inputs and returns a numpy array.
     """
     lead_months = np.asarray(lead_time_days, dtype=float) / DAYS_PER_MONTH
     result = z * np.asarray(std_monthly_units, dtype=float) * np.sqrt(lead_months)
     return result
 
 
-def reorder_point(mean_monthly_units, lead_time_days, safety_stock_units):
-    """Reorder point = expected demand during the lead time + safety stock."""
+def reorder_point(mean_monthly_units: ArrayLike, lead_time_days: ArrayLike,
+                  safety_stock_units: ArrayLike) -> np.ndarray:
+    """Reorder point in units = expected demand during the lead time + safety stock.
+
+    Accepts scalars or column-like inputs and returns a numpy array.
+    """
     lead_months = np.asarray(lead_time_days, dtype=float) / DAYS_PER_MONTH
     return np.asarray(mean_monthly_units, dtype=float) * lead_months + safety_stock_units
 
