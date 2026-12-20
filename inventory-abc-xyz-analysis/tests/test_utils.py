@@ -69,6 +69,7 @@ def test_sku_demand_stats_edge_cases():
     sales = pd.DataFrame({
         "sku_id": ["S1", "S1", "S1", "S2"],
         "units_sold": [10, 20, 30, 7],
+        "revenue": [20.0, 40.0, 60.0, 14.0],
     })
     stats = utils.sku_demand_stats(products, sales).set_index("sku_id")
 
