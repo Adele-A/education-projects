@@ -56,6 +56,46 @@ def test_safety_stock_and_reorder_point_formulas():
     assert float(utils.reorder_point(30.0, 15, 5.0)) == pytest.approx(20.0)
 
 
+def test_sku_demand_stats_edge_cases():
+    products = pd.DataFrame({
+        "sku_id": ["S1", "S2", "S3"],
+        "category": ["Office"] * 3,
+        "unit_cost": [1.0] * 3,
+        "unit_price": [2.0] * 3,
+        "lead_time_days": [10] * 3,
+        "current_stock": [5] * 3,
+    })
+    # S1: three months (10, 20, 30); S2: one month only; S3: no sales rows at all
+    sales = pd.DataFrame({
+        "sku_id": ["S1", "S1", "S1", "S2"],
+        "units_sold": [10, 20, 30, 7],
+    })
+    stats = utils.sku_demand_stats(products, sales).set_index("sku_id")
+
+    # Regular SKU: mean 20, sample std 10, CV 0.5
+    assert stats.loc["S1", "cv"] == pytest.approx(0.5)
+    # Single month: std is undefined and is set to 0, so CV is 0
+    assert stats.loc["S2", "std_monthly_units"] == 0.0
+    assert stats.loc["S2", "cv"] == 0.0
+    # No sales: CV is undefined and the SKU is classified as Z
+    assert np.isnan(stats.loc["S3", "cv"])
+    assert utils.classify_xyz(stats["cv"]).loc["S3"] == "Z"
+
+
+def test_safety_stock_and_reorder_point_vectorised():
+    # Column-like inputs must give element-wise results with the same formulas
+    std = pd.Series([10.0, 0.0])
+    lead = pd.Series([30, 60])
+    ss = utils.safety_stock(std, lead, z=2.0)
+    assert isinstance(ss, np.ndarray)
+    # Row 1: 2 * 10 * sqrt(1) = 20; row 2: no variability, so no safety stock
+    assert np.allclose(ss, [20.0, 0.0])
+
+    rop = utils.reorder_point(pd.Series([20.0, 5.0]), lead, ss)
+    # Row 1: 20 * 1 + 20 = 40; row 2: 5 * 2 + 0 = 10
+    assert np.allclose(rop, [40.0, 10.0])
+
+
 def test_add_policy_columns_on_generated_data():
     rng = np.random.default_rng(dg.SEED)
     products = dg.generate_products(rng)
