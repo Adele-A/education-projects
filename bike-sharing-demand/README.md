@@ -8,8 +8,8 @@ Quantify the main drivers of hourly rentals and build a regression model that pr
 
 ## Plan of the work
 1. **Data generation** (`src/data_generator.py`): build a reproducible synthetic hourly dataset.
-2. **EDA**: distributions, daily and weekly profiles, relationships between weather and demand, and data quality checks.
-3. **Analysis / model**: baseline and improved regression models for hourly demand, evaluated on a time-based hold-out split.
+2. **EDA** (`src/eda.py`): distributions, daily and weekly profiles, relationships between weather and demand, and data quality checks.
+3. **Analysis / model** (`src/analysis.py`, `src/utils.py`): baseline and improved regression models for hourly demand, evaluated on a time-based hold-out split.
 4. **SQL**: analytical queries over the rentals table (aggregations by hour, weather, and day type).
 5. **Tests**: pytest checks for the data generator and for the data's integrity.
 
@@ -28,9 +28,48 @@ From the project root:
 ```bash
 pip install -r requirements.txt
 python src/data_generator.py
+python src/eda.py
+python src/analysis.py
 ```
 
-The generator creates the `data/` folder if needed and writes `data/bike_rentals.csv`.
+The generator creates the `data/` folder if needed and writes `data/bike_rentals.csv`. The EDA script reads that file and writes charts to `figures/`. The analysis script trains the models, prints the metrics, saves two more charts to `figures/` and writes `reports/metrics.json`.
+
+## Exploratory data analysis
+`src/eda.py` loads `data/bike_rentals.csv` and prints its results to the console:
+
+- **Overview:** shape, column dtypes, missing values per column, and data quality checks (duplicate IDs and timestamps, gaps between consecutive hours, consistency of `casual + registered` with `total_rentals`).
+- **Descriptive statistics:** summary statistics for weather and rental columns, category counts, and a variance-to-mean check of the target to look at overdispersion.
+- **Aggregations:** average rentals by hour and day type, by weather, by month, by weekday (casual vs registered), and by feels-like temperature band, plus correlations of numeric features with total rentals.
+
+It also saves three charts to `figures/`:
+
+- `hourly_profile.png`: average hourly rentals on working days vs weekends/holidays.
+- `weather_effect.png`: rentals by weather category and against feels-like temperature.
+- `distribution_and_trend.png`: distribution of hourly rentals and daily totals over time with a 7-day rolling mean.
+
+## Method
+The target is `total_rentals` (rentals per hour). `src/analysis.py` compares three models; reusable logic (loading, split, features, baseline, metrics) lives in `src/utils.py`.
+
+**Validation.** The split is time-based: the most recent 20% of days (whole days only) form the test set, and the earlier 80% are used for training. This mimics real forecasting, where the model only knows the past. A random split would leak neighbouring hours into the training data and give overly optimistic scores. Because the split is deterministic, `random_state=42` is used where randomness is involved (gradient boosting and permutation importance).
+
+**Features.** Hour of day, month, weekend / holiday / working-day flags, temperature, feels-like temperature (plus its square, to capture the bell-shaped effect), humidity, wind speed, weather category (one-hot, `clear` as reference), and a `day_index` trend feature. The linear model uses one-hot hour columns instead of the numeric hour.
+
+**Models.**
+1. *Profile baseline:* the training mean of rentals for each (working day, hour) cell. It uses no weather information, so it shows how much the calendar alone explains.
+2. *Ridge regression:* scaled features, linear in the inputs, with predictions clipped at zero.
+3. *Gradient boosting:* `HistGradientBoostingRegressor`, which can learn interactions such as commuter peaks that exist only on working days, or rain that suppresses demand more at peak hours.
+
+**Metrics.** MAE, RMSE and R² on the test set. Gradient boosting is further examined with permutation importance on the test set (how much MAE rises when a feature is shuffled) and with MAE by weather category.
+
+**Outputs.**
+- Console: split dates, a metrics table, importances and errors by weather.
+- `figures/model_predictions.png`: actual vs predicted for the first 7 test days, and a predicted-vs-actual scatter.
+- `figures/feature_importance.png`: permutation importance bar chart.
+- `reports/metrics.json`: split description, test metrics for all models and the importance values.
+
+**Limitations.** The data is synthetic and covers only about 6.5 months (no winter), so the test period is the final stretch of the series. Tree models cannot extrapolate the upward trend beyond the training range. Any conclusions describe the synthetic generator, not a real bike-sharing system.
+
+The findings are read from the script's actual output after running it; none are hard-coded in this README.
 
 ---
 
