@@ -1,0 +1,61 @@
+product_id,product_name,category,price
+1,Nordly Speaker,Electronics,57.99
+2,Nordly Webcam,Electronics,117.99
+3,Brightpeak Speaker,Electronics,26.99
+4,Alder Webcam,Electronics,168.99
+5,Nordly Charger,Electronics,131.99
+6,Zenvik Charger,Electronics,155.99
+7,Alder Speaker,Electronics,80.99
+8,Alder Headphones,Electronics,194.99
+9,Veltro Keyboard,Electronics,180.99
+10,Kumo Keyboard,Electronics,159.99
+11,Kumo Charger,Electronics,51.99
+12,Zenvik Headphones,Electronics,101.99
+13,Brightpeak Keyboard,Electronics,23.99
+14,Kumo Speaker,Electronics,43.99
+15,Zenvik Speaker,Electronics,141.99
+16,Nordly Kettle,Kitchen,128.99
+17,Veltro Coffee Maker,Kitchen,124.99
+18,Veltro Toaster,Kitchen,70.99
+19,Zenvik Kettle,Kitchen,57.99
+20,Alder Blender,Kitchen,108.99
+21,Veltro Blender,Kitchen,38.99
+22,Kumo Blender,Kitchen,45.99
+23,Veltro Kettle,Kitchen,20.99
+24,Alder Coffee Maker,Kitchen,122.99
+25,Nordly Coffee Maker,Kitchen,106.99
+26,Zenvik Coffee Maker,Kitchen,111.99
+27,Brightpeak Coffee Maker,Kitchen,121.99
+28,Kumo Air Fryer,Kitchen,79.99
+29,Alder Kettle,Kitchen,93.99
+30,Brightpeak Toaster,Kitchen,38.99
+31,Veltro Tent,Sports,16.99
+32,Brightpeak Tent,Sports,40.99
+33,Brightpeak Dumbbell Set,Sports,42.99
+34,Nordly Backpack,Sports,82.99
+35,Veltro Backpack,Sports,71.99
+36,Kumo Dumbbell Set,Sports,96.99
+37,Nordly Water Bottle,Sports,83.99
+38,Kumo Water Bottle,Sports,54.99
+39,Kumo Tent,Sports,99.99
+40,Kumo Yoga Mat,Sports,28.99
+41,Nordly Dumbbell Set,Sports,12.99
+42,Alder Backpack,Sports,19.99
+43,Brightpeak Backpack,Sports,89.99
+44,Kumo Backpack,Sports,60.99
+45,Alder Dumbbell Set,Sports,27.99
+46,Alder Office Chair,Home,174.99
+47,Nordly Office Chair,Home,143.99
+48,Kumo Office Chair,Home,133.99
+49,Kumo Humidifier,Home,89.99
+50,Alder Vacuum Cleaner,Home,59.99
+51,Zenvik Office Chair,Home,30.99
+52,Veltro Humidifier,Home,163.99
+53,Brightpeak Vacuum Cleaner,Home,90.99
+54,Zenvik Desk Lamp,Home,48.99
+55,Veltro Vacuum Cleaner,Home,65.99
+56,Kumo Fan,Home,110.99
+57,Kumo Desk Lamp,Home,44.99
+58,Veltro Office Chair,Home,156.99
+59,Brightpeak Desk Lamp,Home,140.99
+60,Nordly Humidifier,Home,133.99
