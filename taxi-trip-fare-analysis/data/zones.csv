@@ -1,0 +1,16 @@
+zone_id,zone_name,zone_type,x_km,y_km
+1,Central Station,downtown,0.0,0.0
+2,Old Town,downtown,1.2,0.8
+3,Market Square,downtown,-0.9,1.1
+4,Finance District,business,1.8,-1.0
+5,Tech Park,business,6.5,3.0
+6,Riverside,entertainment,-2.0,-1.5
+7,Arena Quarter,entertainment,3.0,3.5
+8,North Hills,residential,0.5,7.5
+9,Lakeside,residential,-6.0,4.0
+10,West End,residential,-7.5,-0.5
+11,South Gardens,residential,0.0,-6.5
+12,East Village,residential,5.5,-1.5
+13,Harbor Works,industrial,-5.0,-6.0
+14,Freight Yards,industrial,8.0,-5.0
+15,City Airport,airport,16.0,6.0
