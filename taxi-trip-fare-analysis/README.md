@@ -19,8 +19,8 @@ How do taxi fares and trip durations vary by zone and time, and how accurately c
 | Step | Work | Status |
 |------|------|--------|
 | 1 | Project skeleton, synthetic data generator, data description | Files created |
-| 2 | EDA: distributions, patterns by zone, hour and weekday, charts | Planned |
-| 3 | Modeling: baseline, linear regression, tree-based model, evaluation on a later time period | Planned |
+| 2 | EDA: distributions, patterns by zone, hour and weekday, charts | Files created |
+| 3 | Modeling: baseline, linear regression, tree-based model, evaluation on a later time period | Files created |
 | 4 | SQL: aggregations by zone and time using `sqlite3` | Planned |
 | 5 | Tests with `pytest`: data integrity, reproducibility, value ranges | Planned |
 
@@ -37,6 +37,73 @@ The data includes built-in assumptions, such as slower traffic at rush hour and 
 
 See [data_description.md](data_description.md) for all columns.
 
+## Exploratory data analysis
+
+`src/eda.py` loads both tables and prints:
+
+- shape, dtypes, missing values and duplicate rows;
+- descriptive statistics for numeric columns and the share of each payment type;
+- trip counts and median fare, distance, duration and speed by pickup zone, by day type and hour, by weekday, for airport vs city routes, and for rainy vs dry days.
+
+It also saves four charts to `figures/`:
+
+| File | Content |
+|------|---------|
+| `distributions.png` | Histograms of fare, distance and duration |
+| `hourly_patterns.png` | Share of trips and median speed by hour, weekdays vs weekends |
+| `demand_heatmap.png` | Trip counts by weekday and hour |
+| `zone_patterns.png` | Median fare and duration by pickup zone |
+
+The group comparisons are descriptive. Groups can differ in trip length and route mix, so a difference in medians does not isolate the effect of one factor. Speed is calculated from distance and duration, which are known only after a trip, so it is not a candidate feature for the pre-trip model.
+
+## Fare prediction method
+
+`src/analysis.py` predicts `fare_amount` using only information available before the trip. Feature preparation and metric functions are in `src/utils.py`.
+
+**Features**
+
+- Pickup and dropoff zone, hour and weekday (one-hot encoded).
+- Straight-line distance between zone centers, and a flag for trips within one zone (where that distance is zero).
+- Airport route, downtown route, weekend, night and weekday rush-hour flags.
+- Rain (assumed to be known from a forecast) and passenger count.
+
+**Split**
+
+Trips are ordered by pickup time. The earliest 80% are used for training and the latest 20% for testing. This imitates predicting future trips, so the split is not shuffled.
+
+**Models**
+
+| Name | Description |
+|------|-------------|
+| `median_baseline` | Always predicts the median training fare |
+| `distance_only` | Linear regression on straight-line distance and the same-zone flag |
+| `linear_regression` | Linear regression on all features |
+| `random_forest` | Random forest on all features (`random_state=42`) |
+
+**Model selection and metrics**
+
+The model is selected by mean MAE in 5-fold time-series cross-validation on the training period. The test period is not used for this choice. Hyperparameters are fixed and not tuned.
+
+- **MAE:** average absolute error in currency units.
+- **RMSE:** like MAE, but gives more weight to large errors.
+- **R²:** share of fare variance explained on the test set.
+- **Within 20%:** percentage of trips whose prediction is within 20% of the actual fare.
+
+**Outputs**
+
+| File | Content |
+|------|---------|
+| `reports/metrics.json` | Split periods, metrics for all models, selected model, errors for airport and city routes |
+| `figures/model_comparison.png` | Test MAE by model |
+| `figures/predicted_vs_actual.png` | Predictions and residuals of the selected model |
+
+**Limitations**
+
+- The night, rush-hour and airport flags match the surcharge rules in the data generator. This assumes the tariff schedule is known, and makes the task easier than it would be with unknown pricing rules.
+- The generator decides rain per day, and the model receives that actual value. A real forecast would be less accurate.
+- Exact addresses and traffic are not available to the model, so trips between the same two zones can have different fares that it cannot fully explain.
+- Results describe this synthetic dataset only and say nothing about real taxi fares.
+
 ## How to run
 
 Requires Python 3.11. Run from the project root:
@@ -44,6 +111,8 @@ Requires Python 3.11. Run from the project root:
 ```bash
 pip install -r requirements.txt
 python src/data_generator.py
+python src/eda.py
+python src/analysis.py
 ```
 
 ---

@@ -1,0 +1,79 @@
+{
+  "data": "synthetic",
+  "target": "fare_amount",
+  "features": [
+    "pickup_zone_id",
+    "dropoff_zone_id",
+    "hour",
+    "weekday",
+    "straight_distance_km",
+    "same_zone",
+    "airport_route",
+    "downtown_route",
+    "is_weekend",
+    "is_night",
+    "is_rush_hour",
+    "is_rainy",
+    "passenger_count"
+  ],
+  "random_state": 42,
+  "cv_splits": 5,
+  "train": {
+    "trips": 4000,
+    "first_pickup": "2025-01-01 02:29:10",
+    "last_pickup": "2025-10-18 18:04:26"
+  },
+  "test": {
+    "trips": 1000,
+    "first_pickup": "2025-10-18 20:29:39",
+    "last_pickup": "2025-12-31 22:12:56"
+  },
+  "models": {
+    "median_baseline": {
+      "cv_mae": 12.137936936936935,
+      "mae": 11.78876,
+      "rmse": 15.910807025415146,
+      "r2": -0.010753821460855129,
+      "within_20_pct": 35.0
+    },
+    "distance_only": {
+      "cv_mae": 2.8732449466386356,
+      "mae": 3.1480222408040373,
+      "rmse": 4.289402098021273,
+      "r2": 0.9265393959903891,
+      "within_20_pct": 81.89999999999999
+    },
+    "linear_regression": {
+      "cv_mae": 2.5628570565537006,
+      "mae": 2.6488966487986874,
+      "rmse": 3.5835653407841708,
+      "r2": 0.9487266574596734,
+      "within_20_pct": 86.2
+    },
+    "random_forest": {
+      "cv_mae": 2.5715191719515924,
+      "mae": 2.7163351755935294,
+      "rmse": 3.7324540889745808,
+      "r2": 0.9443775743811785,
+      "within_20_pct": 87.5
+    }
+  },
+  "selected_model": "linear_regression",
+  "test_mae_reduction_vs_baseline_pct": 77.53031999295357,
+  "selected_model_by_route": {
+    "airport": {
+      "trips": 93,
+      "mae": 4.776824520587618,
+      "rmse": 6.123452486429364,
+      "r2": 0.8443877127331775,
+      "within_20_pct": 96.7741935483871
+    },
+    "city": {
+      "trips": 907,
+      "mae": 2.43070779314668,
+      "rmse": 3.2115334823845516,
+      "r2": 0.9233375644350922,
+      "within_20_pct": 85.11576626240353
+    }
+  }
+}
