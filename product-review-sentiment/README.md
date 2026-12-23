@@ -16,12 +16,7 @@ Build a simple, interpretable classifier that predicts review sentiment from tex
 
 1. **Data:** generate the synthetic product and review tables.
 2. **EDA:** class balance, rating distribution, review length, sentiment by category and over time, duplicate texts.
-3. **Model:** binary classification (positive vs. negative).
-   - Exclude neutral (3-star) reviews from training and evaluation.
-   - Remove duplicate texts before the train/test split to limit leakage.
-   - Use only the review text as input. `rating` defines the label, so it is never a feature.
-   - Compare TF-IDF + logistic regression with a majority-class baseline.
-   - Report precision, recall, F1 and a confusion matrix, then inspect the most influential words and the errors.
+3. **Model:** binary classification (positive vs. negative), compared with a baseline.
 4. **SQL:** load the tables into SQLite (standard library `sqlite3`) and answer questions about products and categories.
 5. **Tests:** check data integrity, reproducibility and the modelling steps with `pytest`.
 
@@ -36,6 +31,60 @@ Review texts are assembled from hand-written sentence templates. To make the tas
 
 **Limitation:** template-based text is far more repetitive than real writing, and the training and test sets share the same templates. Model scores on this data will likely be optimistic and say little about performance on real reviews.
 
+## Exploratory data analysis
+
+`src/eda.py` reads both CSV files and prints:
+
+- shape, column types and missing values of each table;
+- descriptive statistics for price, rating, helpful votes and review length (in words), plus the date range;
+- class balance across the three sentiment labels;
+- summaries by category and by month;
+- the products with the highest share of negative reviews (only products with at least 30 reviews);
+- a duplicate text report, including texts that appear with more than one sentiment label.
+
+Negative shares are calculated over all reviews, including neutral ones.
+
+It also saves four charts to `figures/`:
+
+| Chart | Shows |
+|---|---|
+| `rating_distribution.png` | number of reviews per star rating |
+| `sentiment_by_category.png` | sentiment shares within each category |
+| `review_length_by_sentiment.png` | words per review for each sentiment |
+| `negative_share_by_month.png` | monthly share of negative reviews |
+
+Any pattern seen here reflects how the generator was written, not real customer behaviour.
+
+## Method
+
+`src/analysis.py` trains and evaluates the classifier. The reusable steps are in `src/utils.py`.
+
+1. **Labels:** ratings 1-2 are `negative` and 4-5 are `positive`. Neutral (3-star) reviews are excluded.
+2. **Duplicates:** texts are compared ignoring case and extra whitespace. Only the earliest review of each text is kept, before splitting.
+3. **Split:** 80% training and 20% test, stratified by sentiment, with `random_state=42`.
+4. **Features:** TF-IDF of single words and word pairs. Stop words are kept, so that negations such as "not good" stay visible. The vocabulary is learned from training data only. `rating` is never a feature.
+5. **Model:** logistic regression with balanced class weights, so that the less frequent class is not neglected. Settings are fixed in advance and not tuned.
+6. **Baseline:** always predict the most frequent class in the training set.
+7. **Evaluation:** 5-fold cross-validation on the training set (macro F1), then accuracy, macro F1, per-class precision, recall and F1, a confusion matrix and ROC AUC on the test set.
+8. **Interpretation:** the terms with the largest coefficients and the most confident mistakes are printed.
+
+For the business question, **recall of the negative class** shows how many unhappy customers the model finds, and **precision of the negative class** shows how many flagged reviews are really negative.
+
+Outputs:
+
+| File | Content |
+|---|---|
+| `reports/metrics.json` | row counts, cross-validation and test metrics |
+| `figures/confusion_matrix.png` | true vs. predicted sentiment on the test set |
+| `figures/top_terms.png` | most influential terms for each class |
+
+Points to keep in mind when reading the results:
+
+- The model only answers "positive or negative". A neutral or mixed review is still forced into one of the two.
+- Removing exact duplicates does not remove near-duplicates: the same template sentences occur in both sets.
+- Some ratings were deliberately mirrored by the generator, so some apparent mistakes may be wrong labels.
+- A random split does not test how the model copes with later reviews or new products.
+
 ## How to run
 
 Requires Python 3.11. Run from the project root:
@@ -43,9 +92,11 @@ Requires Python 3.11. Run from the project root:
 ```bash
 pip install -r requirements.txt
 python src/data_generator.py
+python src/eda.py
+python src/analysis.py
 ```
 
-The generator uses a fixed random seed (42) and writes the CSV files to `data/`.
+The generator uses a fixed random seed (42) and writes the CSV files to `data/`. Run it before the other scripts.
 
 ---
 

@@ -1,0 +1,79 @@
+{
+  "data_note": "All data is synthetic.",
+  "random_state": 42,
+  "test_size": 0.2,
+  "labels": [
+    "negative",
+    "positive"
+  ],
+  "row_counts": {
+    "all_reviews": 5000,
+    "neutral_removed": 1345,
+    "duplicates_removed": 135,
+    "modeling_reviews": 3520,
+    "training_reviews": 2816,
+    "test_reviews": 704
+  },
+  "cross_validation": {
+    "folds": 5,
+    "macro_f1_mean": 0.9592171444641702,
+    "macro_f1_std": 0.0048246690745800515
+  },
+  "baseline": {
+    "accuracy": 0.6747159090909091,
+    "macro_f1": 0.4028837998303647,
+    "per_class": {
+      "negative": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 229
+      },
+      "positive": {
+        "precision": 0.6747159090909091,
+        "recall": 1.0,
+        "f1": 0.8057675996607294,
+        "support": 475
+      }
+    },
+    "confusion_matrix": [
+      [
+        0,
+        229
+      ],
+      [
+        0,
+        475
+      ]
+    ]
+  },
+  "model": {
+    "accuracy": 0.9772727272727273,
+    "macro_f1": 0.9739931103907498,
+    "per_class": {
+      "negative": {
+        "precision": 0.9733333333333334,
+        "recall": 0.9563318777292577,
+        "f1": 0.9647577092511013,
+        "support": 229
+      },
+      "positive": {
+        "precision": 0.9791231732776617,
+        "recall": 0.9873684210526316,
+        "f1": 0.9832285115303984,
+        "support": 475
+      }
+    },
+    "confusion_matrix": [
+      [
+        219,
+        10
+      ],
+      [
+        6,
+        469
+      ]
+    ],
+    "roc_auc": 0.9756469777062744
+  }
+}
