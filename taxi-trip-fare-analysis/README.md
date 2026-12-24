@@ -18,11 +18,11 @@ How do taxi fares and trip durations vary by zone and time, and how accurately c
 
 | Step | Work | Status |
 |------|------|--------|
-| 1 | Project skeleton, synthetic data generator, data description | Files created |
-| 2 | EDA: distributions, patterns by zone, hour and weekday, charts | Files created |
-| 3 | Modeling: baseline, linear regression, tree-based model, evaluation on a later time period | Files created |
-| 4 | SQL: aggregations by zone and time using `sqlite3` | Planned |
-| 5 | Tests with `pytest`: data integrity, reproducibility, value ranges | Planned |
+| 1 | Project skeleton, synthetic data generator, data description | Done |
+| 2 | EDA: distributions, patterns by zone, hour and weekday, charts | Done |
+| 3 | Modeling: baseline, linear regression, tree-based model, evaluation on a later time period | Done |
+| 4 | SQL: aggregations by zone and time using `sqlite3` | Done |
+| 5 | Tests with `pytest`: data integrity, reproducibility, value ranges | Done |
 
 **Note on data leakage:** `duration_min`, `trip_distance_km` and `tip_amount` are only known after a trip ends. A pre-trip fare model must not use them directly. A distance estimate can instead be derived from the zone coordinates in `zones.csv`.
 
@@ -55,6 +55,29 @@ It also saves four charts to `figures/`:
 | `zone_patterns.png` | Median fare and duration by pickup zone |
 
 The group comparisons are descriptive. Groups can differ in trip length and route mix, so a difference in medians does not isolate the effect of one factor. Speed is calculated from distance and duration, which are known only after a trip, so it is not a candidate feature for the pre-trip model.
+
+## SQL analysis
+
+`src/run_sql.py` loads both CSV files into an in-memory SQLite database (tables `zones` and `trips`), runs the queries in `sql/queries.sql` and prints each question with up to 15 result rows. No database file is written.
+
+| Query | Question | Main SQL techniques |
+|-------|----------|---------------------|
+| Q1 | Volume, fare, distance and duration by pickup zone | `JOIN`, `GROUP BY` |
+| Q2 | Five busiest hours on weekdays and weekends, with speed | CTEs, `strftime`, `ROW_NUMBER` |
+| Q3 | Ten most frequent routes and their fare range | Joining one table twice, `LIMIT` |
+| Q4 | Airport vs city routes, including fare per km | `CASE`, ratio of sums |
+| Q5 | Median fare by pickup zone type | Window functions |
+| Q6 | Monthly trips, total fare and running total | `SUM() OVER (ORDER BY ...)` |
+| Q7 | Trip share and recorded tips by payment type | Window over aggregates |
+
+Notes for reading the results:
+
+- Several queries report **averages**, while the EDA reports medians, so the two are not directly comparable.
+- Speed in Q2 and fare per km in Q4 are ratios of totals, not averages of per-trip ratios.
+- Cash tips are not recorded, so Q7 cannot compare tipping behavior between cash and other payments.
+- Window functions require SQLite 3.25 or newer.
+
+To add a query, put a `-- Q<n>:` comment above it and end the statement with a semicolon.
 
 ## Fare prediction method
 
@@ -97,12 +120,99 @@ The model is selected by mean MAE in 5-fold time-series cross-validation on the 
 | `figures/model_comparison.png` | Test MAE by model |
 | `figures/predicted_vs_actual.png` | Predictions and residuals of the selected model |
 
+## Results
+
+All numbers below come from the program output on the synthetic data (seed 42). Fares are in currency units.
+
+### Airport vs city routes (medians)
+
+| Route type | Trips | Fare | Distance, km | Duration, min | Speed, km/h |
+|------------|------:|-----:|-------------:|--------------:|------------:|
+| Airport | 507 | 59.45 | 21.41 | 43.9 | 28.25 |
+| City | 4493 | 25.71 | 8.16 | 24.6 | 18.67 |
+
+Fare per km, calculated as total fare divided by total distance (SQL Q4), is 2.75 for airport routes and 3.14 for city routes.
+
+### Time and weather
+
+| Weekday | Trips | Median fare | Median duration, min | Median speed, km/h |
+|---------|------:|------------:|---------------------:|-------------------:|
+| Mon | 692 | 27.73 | 27.55 | 18.14 |
+| Tue | 605 | 28.12 | 27.70 | 18.13 |
+| Wed | 701 | 27.68 | 27.40 | 18.08 |
+| Thu | 692 | 28.98 | 29.00 | 17.79 |
+| Fri | 856 | 28.16 | 28.20 | 18.26 |
+| Sat | 810 | 24.90 | 22.75 | 21.99 |
+| Sun | 644 | 26.18 | 23.65 | 22.26 |
+
+- The three busiest weekday pickup hours are 17:00 (292 trips, 14.7 km/h), 08:00 (284 trips, 15.6 km/h) and 18:00 (272 trips, 16.0 km/h).
+- The busiest weekend pickup hour is 18:00 (103 trips, 21.4 km/h).
+- Rainy days (1253 trips) compared with dry days (3747 trips): median speed 17.39 vs 19.87 km/h, median duration 27.7 vs 26.1 min, median fare 27.50 vs 27.23.
+
+![Share of trips and median speed by hour, weekdays vs weekends](figures/hourly_patterns.png)
+
+### Median fare by pickup zone type
+
+| Zone type | Trips | Median fare |
+|-----------|------:|------------:|
+| Airport | 270 | 57.75 |
+| Industrial | 192 | 35.55 |
+| Residential | 1518 | 30.30 |
+| Business | 778 | 25.41 |
+| Downtown | 1610 | 21.87 |
+| Entertainment | 632 | 21.70 |
+
+### Fare prediction
+
+Training period: 4000 trips (2025-01-01 to 2025-10-18). Test period: 1000 trips (2025-10-18 to 2025-12-31).
+
+| Model | CV MAE (training) | Test MAE | Test RMSE | Test R² | Within 20%, % |
+|-------|------------------:|---------:|----------:|--------:|--------------:|
+| `median_baseline` | 12.138 | 11.789 | 15.911 | -0.011 | 35.0 |
+| `distance_only` | 2.873 | 3.148 | 4.289 | 0.927 | 81.9 |
+| `linear_regression` (selected) | 2.563 | 2.649 | 3.584 | 0.949 | 86.2 |
+| `random_forest` | 2.572 | 2.716 | 3.732 | 0.944 | 87.5 |
+
+The selected model reduces test MAE by 77.5% compared with the median baseline.
+
+![Test MAE by model](figures/model_comparison.png)
+
+Errors of the selected model by route type (test period):
+
+| Route type | Trips | MAE | RMSE | R² | Within 20%, % |
+|------------|------:|----:|-----:|---:|--------------:|
+| Airport | 93 | 4.777 | 6.123 | 0.844 | 96.774 |
+| City | 907 | 2.431 | 3.212 | 0.923 | 85.116 |
+
+![Predicted vs actual fares and residuals of the selected model](figures/predicted_vs_actual.png)
+
+## Conclusions
+
+These conclusions apply to the synthetic dataset only.
+
+- **Airport routes** have a higher median fare than city routes (59.45 vs 25.71) and are longer (21.41 vs 8.16 km). Their fare per km is lower (2.75 vs 3.14).
+- **Weekdays are slower than weekends.** Median speed is 17.79–18.26 km/h from Monday to Friday and 21.99–22.26 km/h on Saturday and Sunday. Median duration is also longer on weekdays.
+- **Rainy days show slower trips** (17.39 vs 19.87 km/h), while median fares are close (27.50 vs 27.23). The two groups also differ in median distance (8.48 vs 8.83 km), so this comparison does not isolate the effect of rain.
+- **Distance explains much of the fare.** The distance-only model reaches a test MAE of 3.148, compared with 11.789 for the baseline. Adding all features lowers it to 2.649 with linear regression.
+- **The random forest does not clearly differ from linear regression.** Cross-validation MAE is nearly the same (2.572 vs 2.563). On the test set, linear regression has lower MAE and RMSE, while the random forest has more predictions within 20% (87.5% vs 86.2%).
+- **Airport errors are larger in currency units** (MAE 4.777 vs 2.431), but a higher share of airport predictions is within 20% of the actual fare. The airport test group is small (93 trips).
+
+## Limitations & next steps
+
 **Limitations**
 
+- The data is synthetic. The results reflect the generator's assumptions and say nothing about real taxi fares.
 - The night, rush-hour and airport flags match the surcharge rules in the data generator. This assumes the tariff schedule is known, and makes the task easier than it would be with unknown pricing rules.
 - The generator decides rain per day, and the model receives that actual value. A real forecast would be less accurate.
 - Exact addresses and traffic are not available to the model, so trips between the same two zones can have different fares that it cannot fully explain.
-- Results describe this synthetic dataset only and say nothing about real taxi fares.
+- The models are compared on one test period (October to December), and hyperparameters are not tuned.
+
+**Next steps**
+
+- Tune the random forest with time-series cross-validation on the training period only.
+- Test how much accuracy drops without the surcharge flags, and with noisy rain information instead of the actual value.
+- Analyze residuals by zone pair and hour to find where errors are largest.
+- Replace the deprecated `dayofweek` and `dayofyear` attributes, which currently raise `Pandas4Warning`, with `day_of_week` and `day_of_year`.
 
 ## How to run
 
@@ -113,7 +223,23 @@ pip install -r requirements.txt
 python src/data_generator.py
 python src/eda.py
 python src/analysis.py
+python src/run_sql.py
 ```
+
+## Tests
+
+Run from the project root:
+
+```bash
+python -m pytest -q
+```
+
+The tests build their inputs in memory, so they do not need the files in `data/` or `figures/`. In the latest run, all 8 tests passed (with deprecation warnings).
+
+| File | What is checked |
+|------|-----------------|
+| `tests/test_data_generator.py` | Columns, row counts, documented value ranges and reproducibility with a fixed seed |
+| `tests/test_utils.py` | Feature values, exclusion of post-trip columns, unknown zone ids, the time-based split and metric calculations |
 
 ---
 
