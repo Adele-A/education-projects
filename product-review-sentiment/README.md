@@ -85,6 +85,29 @@ Points to keep in mind when reading the results:
 - Some ratings were deliberately mirrored by the generator, so some apparent mistakes may be wrong labels.
 - A random split does not test how the model copes with later reviews or new products.
 
+## SQL analysis
+
+`src/run_sql.py` loads both CSV files into an in-memory SQLite database, runs every query in `sql/queries.sql` and prints each question with up to 10 result rows. No database file is written.
+
+| Query | Question | SQL features |
+|---|---|---|
+| Q1 | Which categories receive the most negative feedback? | join, aggregation |
+| Q2 | Which products have the highest negative share? | `HAVING` |
+| Q3 | What is the weakest product in each category? | CTEs, `ROW_NUMBER` |
+| Q4 | How does the negative share change by quarter? | date slicing, `LAG` |
+| Q5 | Which products had a higher negative share in 2025 than in 2024? | conditional aggregation |
+| Q6 | Which negative reviews were found most helpful? | filtering, sorting |
+| Q7 | Do verified and unverified purchases differ? | group comparison |
+
+How to read the results:
+
+- The queries use the rating-based `sentiment` column, not predictions from the classifier.
+- All reviews are included, with neutral reviews and repeated texts.
+- The minimum review counts (30 overall, 15 per year) reduce noise but do not test whether differences are statistically meaningful.
+- `verified_purchase` and `helpful_votes` are random in this data, so Q6 and Q7 only demonstrate the technique.
+
+To add a query, start it with a `-- Q<n>:` comment and end it with a semicolon at the end of a line.
+
 ## How to run
 
 Requires Python 3.11. Run from the project root:
@@ -94,6 +117,7 @@ pip install -r requirements.txt
 python src/data_generator.py
 python src/eda.py
 python src/analysis.py
+python src/run_sql.py
 ```
 
 The generator uses a fixed random seed (42) and writes the CSV files to `data/`. Run it before the other scripts.
