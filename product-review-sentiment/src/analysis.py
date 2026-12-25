@@ -11,6 +11,7 @@ import matplotlib
 matplotlib.use("Agg")  # non-interactive backend: charts are only saved to files
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 import seaborn as sns
 from sklearn.metrics import roc_auc_score
@@ -54,9 +55,13 @@ def print_metrics(name: str, metrics: dict) -> None:
     print(matrix.to_string())
 
 
-def error_examples(texts: pd.Series, y_true: pd.Series, y_pred,
-                   negative_probability) -> None:
-    """Print the most confident mistakes of each type."""
+def error_examples(texts: pd.Series, y_true: pd.Series, y_pred: np.ndarray,
+                   negative_probability: np.ndarray) -> None:
+    """Print the most confident mistakes of each type.
+
+    texts, y_true and y_pred are aligned row by row; negative_probability holds
+    the model's predicted P(negative) for the same rows.
+    """
     results = pd.DataFrame({
         "text": texts,
         "true": y_true,
