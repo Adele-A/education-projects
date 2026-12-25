@@ -30,7 +30,7 @@ How do taxi fares and trip durations vary by zone and time, and how accurately c
 
 The generator uses numpy with a fixed seed (42) and writes two tables to `data/`:
 
-- `zones.csv`: 15 fictional city zones with a type and grid coordinates.
+- `zones.csv`: 15 fictional city zones with a type and coordinates in kilometres (east-west `x_km` and north-south `y_km`) relative to Central Station.
 - `trips.csv`: 5,000 taxi trips dated in 2025.
 
 The data includes built-in assumptions, such as slower traffic at rush hour and in rain, and night, rush-hour and airport surcharges. Patterns found later reflect these assumptions, not real-world behavior.
@@ -216,7 +216,14 @@ These conclusions apply to the synthetic dataset only.
 
 ## How to run
 
-Requires Python 3.11. Run from the project root:
+Requires Python 3.11. Optionally, create and activate a virtual environment first (Linux/macOS):
+
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
+```
+
+Then install the dependencies and run the scripts from the project root, in this order:
 
 ```bash
 pip install -r requirements.txt
@@ -226,9 +233,11 @@ python src/analysis.py
 python src/run_sql.py
 ```
 
+Run `src/data_generator.py` first, because the other scripts read the CSV files in `data/`. The generator uses a fixed seed (42), so re-running it produces the same data. `eda.py` and `analysis.py` create `figures/` and `reports/` if they are missing, and overwrite existing files with the same names.
+
 ## Tests
 
-Run from the project root:
+Run from the project root after installing the requirements:
 
 ```bash
 python -m pytest -q
