@@ -5,6 +5,7 @@ values that are known before a trip starts.
 """
 import numpy as np
 import pandas as pd
+from numpy.typing import ArrayLike
 
 TARGET = "fare_amount"
 
@@ -19,7 +20,7 @@ NUMERIC_FEATURES = ["straight_distance_km", "same_zone", "airport_route",
 FEATURE_COLUMNS = CATEGORICAL_FEATURES + NUMERIC_FEATURES
 
 
-def build_features(trips, zones):
+def build_features(trips: pd.DataFrame, zones: pd.DataFrame) -> pd.DataFrame:
     """Return the model feature table, one row per trip, in the input order.
 
     Only PRE_TRIP_COLUMNS are read from trips, so post-trip values such as the
@@ -66,7 +67,11 @@ def build_features(trips, zones):
     return features[FEATURE_COLUMNS]
 
 
-def time_split(df, test_fraction=0.2, time_column="pickup_datetime"):
+def time_split(
+        df: pd.DataFrame,
+        test_fraction: float = 0.2,
+        time_column: str = "pickup_datetime",
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Split into (train, test), where the test rows are the latest trips."""
     if not 0 < test_fraction < 1:
         raise ValueError("test_fraction must be between 0 and 1")
@@ -77,7 +82,7 @@ def time_split(df, test_fraction=0.2, time_column="pickup_datetime"):
     return ordered.iloc[:-n_test], ordered.iloc[-n_test:]
 
 
-def regression_metrics(y_true, y_pred):
+def regression_metrics(y_true: ArrayLike, y_pred: ArrayLike) -> dict[str, float]:
     """Return MAE, RMSE, R2 and the share of predictions within 20% of actual.
 
     y_true must be positive (fares are), because of the relative error.
