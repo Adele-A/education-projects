@@ -108,6 +108,92 @@ How to read the results:
 
 To add a query, start it with a `-- Q<n>:` comment and end it with a semicolon at the end of a line.
 
+## Results
+
+All numbers below describe **synthetic** data.
+
+### Data overview
+
+- 5000 reviews: 2479 positive (0.496), 1345 neutral (0.269) and 1176 negative (0.235).
+- Review dates run from 2024-01-01 to 2025-12-31.
+- There are 4812 unique texts and 188 extra copies beyond the first occurrence. 12 texts appear with more than one sentiment label.
+
+### Negative feedback by category and product
+
+| Category | Reviews | Mean rating | Negative share |
+|---|---|---|---|
+| Kitchen | 1171 | 3.234 | 0.300 |
+| Sports | 1438 | 3.352 | 0.239 |
+| Home | 1168 | 3.449 | 0.216 |
+| Electronics | 1223 | 3.643 | 0.188 |
+
+![Sentiment by category](figures/sentiment_by_category.png)
+
+Among products with at least 30 reviews, the highest negative shares are:
+
+| Product | Category | Reviews | Negative share |
+|---|---|---|---|
+| Brightpeak Coffee Maker | Kitchen | 300 | 0.507 |
+| Nordly Water Bottle | Sports | 228 | 0.482 |
+| Alder Vacuum Cleaner | Home | 36 | 0.444 |
+
+- **Over time:** the quarterly negative share stays between 0.215 and 0.254. The monthly share ranges from 0.180 to 0.279.
+- **Year over year:** the largest increase is for Veltro Blender, from 0.032 in 2024 (31 reviews) to 0.333 in 2025 (18 reviews).
+- **Verified purchases:** the negative share is 0.236 for verified and 0.230 for unverified purchases. The flag is random, so this gap is chance.
+
+### Classifier
+
+After removing 1345 neutral reviews and 135 duplicates, 3520 reviews remain: 2816 for training and 704 for testing.
+
+| Test metric | Baseline | TF-IDF + logistic regression |
+|---|---|---|
+| Accuracy | 0.675 | 0.977 |
+| Macro F1 | 0.403 | 0.974 |
+| Negative precision | 0.000 | 0.973 |
+| Negative recall | 0.000 | 0.956 |
+| ROC AUC (negative class) | not reported | 0.976 |
+
+Cross-validation on the training set gave a macro F1 of 0.959 (std 0.005), somewhat below the test value.
+
+![Confusion matrix](figures/confusion_matrix.png)
+
+The model found 219 of the 229 negative test reviews. It made 16 mistakes in 704 reviews: 10 negative reviews predicted as positive and 6 positive reviews predicted as negative.
+
+![Most influential terms](figures/top_terms.png)
+
+- The strongest negative terms include "poor" (-4.020), "is terrible" (-2.666) and "not" (-2.503).
+- The strongest positive terms include "great" (3.663), "excellent" (2.045) and "exceeded" (1.930).
+
+The most confident mistakes printed by the script have texts that read as the opposite of their label. For example, a review labelled negative begins "Great purchase. The noise level is excellent." This is consistent with the ratings that the generator deliberately mirrored, although the script does not check this for each review.
+
+## Conclusions
+
+- **Text separates the two classes well on this data.** The model reaches a macro F1 of 0.974 against 0.403 for the baseline. This applies to template-generated, non-neutral reviews and should not be expected on real ones.
+- **The model could serve as a first filter for unhappy customers in this setting.** Negative recall is 0.956 and negative precision is 0.973. Neutral reviews were not part of this evaluation.
+- **Kitchen is the category to look at first.** Its negative share is 0.300, compared with 0.188 for Electronics.
+- **Two products stand out, with both a high negative share and many reviews:** Brightpeak Coffee Maker (0.507 of 300) and Nordly Water Bottle (0.482 of 228).
+- **Rating-based labels are imperfect.** Some texts carry more than one label, and some confident mistakes look like label problems. The most helpful "negative" reviews in Q6 also include text that reads as positive, so a support team should read the text and not rely on the rating alone.
+
+## Limitations & next steps
+
+Limitations:
+
+- **The data is synthetic.** Every pattern comes from the generator, so none of the findings describe real products or customers.
+- Training and test texts share the same sentence templates, which likely makes the scores optimistic.
+- Neutral reviews are excluded from the model. They make up 0.269 of all reviews, and the model would still label each one positive or negative.
+- The random split does not test performance on later reviews or unseen products.
+- Differences between categories, products and periods were not tested for statistical significance. Some year-over-year comparisons rest on few reviews.
+- The model settings were not tuned, and only one model type was compared with the baseline.
+
+Next steps:
+
+1. Evaluate with a time-based split (train on 2024, test on 2025).
+2. Hold out whole sentence templates for testing, to measure how much the scores depend on shared wording.
+3. Add a neutral class, or an "uncertain" band based on predicted probability.
+4. Add confidence intervals for negative shares by product and category.
+5. Compare with another simple model, such as naive Bayes.
+6. Test the approach on real, properly licensed review data, outside the synthetic setup.
+
 ## How to run
 
 Requires Python 3.11. Run from the project root:
@@ -121,6 +207,23 @@ python src/run_sql.py
 ```
 
 The generator uses a fixed random seed (42) and writes the CSV files to `data/`. Run it before the other scripts.
+
+## Tests
+
+Run from the project root:
+
+```bash
+python -m pytest -q
+```
+
+The tests build their own data in memory, so they do not need the CSV files or charts.
+
+| File | Checks |
+|---|---|
+| `tests/test_data_generator.py` | columns, row counts, value ranges, consistency between tables, reproducibility |
+| `tests/test_utils.py` | neutral and duplicate removal, stratified split, metrics, model and top terms, baseline |
+
+The tests check that the code behaves as intended. They do not show how well the model would work on real reviews.
 
 ---
 
