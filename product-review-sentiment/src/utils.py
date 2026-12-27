@@ -22,7 +22,7 @@ def normalise_text(texts: pd.Series) -> pd.Series:
     return texts.str.lower().str.split().str.join(" ")
 
 
-def prepare_modeling_data(reviews: pd.DataFrame) -> tuple:
+def prepare_modeling_data(reviews: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, int]]:
     """Drop neutral reviews and repeated texts.
 
     The earliest review (lowest review_id) of each repeated text is kept, so the
@@ -42,8 +42,11 @@ def prepare_modeling_data(reviews: pd.DataFrame) -> tuple:
     return prepared, counts
 
 
-def split_data(data: pd.DataFrame, test_size: float = TEST_SIZE,
-               random_state: int = RANDOM_STATE) -> tuple:
+def split_data(
+    data: pd.DataFrame,
+    test_size: float = TEST_SIZE,
+    random_state: int = RANDOM_STATE,
+) -> tuple[pd.Series, pd.Series, pd.Series, pd.Series]:
     """Stratified split into X_train, X_test, y_train, y_test.
 
     Only the review text is used as input. The rating defines the label and
@@ -76,9 +79,13 @@ def build_baseline() -> DummyClassifier:
     return DummyClassifier(strategy="most_frequent")
 
 
-def evaluate_predictions(y_true, y_pred) -> dict:
+def evaluate_predictions(
+    y_true: pd.Series | np.ndarray | list[str],
+    y_pred: pd.Series | np.ndarray | list[str],
+) -> dict:
     """Return accuracy, macro F1, per-class scores and the confusion matrix.
 
+    y_true and y_pred may be lists, arrays or Series of labels.
     Confusion matrix rows are true labels and columns are predicted labels,
     both in the order given by LABELS.
     """

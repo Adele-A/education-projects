@@ -26,13 +26,13 @@ def load_database(connection: sqlite3.Connection) -> None:
         pd.read_csv(path).to_sql(table, connection, index=False)
 
 
-def split_statements(script: str) -> list:
+def split_statements(script: str) -> list[str]:
     """Split an SQL script into single statements.
 
     sqlite3.complete_statement recognises semicolons inside strings and comments,
     which a plain split(";") would not. Each statement must end on its own line.
     """
-    statements = []
+    statements: list[str] = []
     buffer = ""
     for line in script.splitlines(keepends=True):
         buffer += line
