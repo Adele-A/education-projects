@@ -36,6 +36,33 @@ The data covers one observation year, 2024. It is generated with NumPy using the
 
 The tables are linked by `policy_id`. A policy can have zero, one or several claims. See [data_description.md](data_description.md) for all columns.
 
+## Exploratory data analysis
+
+`src/eda.py` reads both CSV files and prints:
+
+- shape, column types, missing values and descriptive statistics of each table;
+- data quality checks (duplicate IDs, claims without a policy, claims outside the coverage period, invalid amounts or exposure);
+- portfolio totals and the number of policies by claim count;
+- exposure, claim frequency, average severity and loss ratio by driver age band, region, vehicle type and prior claims;
+- claim amounts and share of total cost by claim type.
+
+Definitions used:
+
+- **Claim frequency** = number of claims / exposure in policy years.
+- **Severity** = total claim cost / number of claims.
+- **Loss ratio** = total claim cost / earned premium.
+
+The script saves these charts to `figures/`:
+
+| File | Shows |
+|------|-------|
+| `frequency_by_driver_age.png` | claim frequency by driver age band |
+| `frequency_by_region_and_vehicle.png` | claim frequency by region and vehicle type |
+| `claim_amount_distribution.png` | distribution of claim amounts (log scale) |
+| `claim_amount_by_type.png` | claim amounts by claim type (log scale) |
+
+The segment summaries look at one characteristic at a time, so they do not separate the effects of related characteristics.
+
 ## How to run
 
 Requires Python 3.11. Run all commands from the project root.
@@ -43,9 +70,10 @@ Requires Python 3.11. Run all commands from the project root.
 ```bash
 pip install -r requirements.txt
 python src/data_generator.py
+python src/eda.py
 ```
 
-The script creates the `data/` folder and writes both CSV files.
+The first script creates the `data/` folder and writes both CSV files. The second prints the analysis and creates the `figures/` folder.
 
 ---
 
