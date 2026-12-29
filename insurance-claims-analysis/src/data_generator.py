@@ -14,40 +14,45 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-PROJECT_DIR = Path(__file__).resolve().parents[1]
-DATA_DIR = PROJECT_DIR / "data"
+PROJECT_DIR: Path = Path(__file__).resolve().parents[1]
+DATA_DIR: Path = PROJECT_DIR / "data"
 
-SEED = 42
-N_POLICIES = 5000
+SEED: int = 42
+N_POLICIES: int = 5000
 
-YEAR_START = np.datetime64("2024-01-01")
-DAYS_IN_YEAR = 366  # 2024 is a leap year
+YEAR_START: np.datetime64 = np.datetime64("2024-01-01")
+DAYS_IN_YEAR: int = 366  # 2024 is a leap year
 
-REGIONS = ["urban", "suburban", "rural"]
-REGION_PROBS = [0.45, 0.35, 0.20]
+REGIONS: list[str] = ["urban", "suburban", "rural"]
+REGION_PROBS: list[float] = [0.45, 0.35, 0.20]
 
-VEHICLE_TYPES = ["hatchback", "sedan", "suv", "sports"]
-VEHICLE_TYPE_PROBS = [0.30, 0.35, 0.28, 0.07]
+VEHICLE_TYPES: list[str] = ["hatchback", "sedan", "suv", "sports"]
+VEHICLE_TYPE_PROBS: list[float] = [0.30, 0.35, 0.28, 0.07]
 # Typical price of a new vehicle by type
-NEW_VEHICLE_PRICE = {"hatchback": 18000, "sedan": 26000, "suv": 34000, "sports": 45000}
+NEW_VEHICLE_PRICE: dict[str, int] = {
+    "hatchback": 18000,
+    "sedan": 26000,
+    "suv": 34000,
+    "sports": 45000,
+}
 
 # Multipliers of the annual claim frequency
-REGION_FREQ = {"urban": 1.25, "suburban": 1.00, "rural": 0.80}
-VEHICLE_FREQ = {"hatchback": 0.95, "sedan": 1.00, "suv": 1.05, "sports": 1.35}
-BASE_FREQUENCY = 0.12
+REGION_FREQ: dict[str, float] = {"urban": 1.25, "suburban": 1.00, "rural": 0.80}
+VEHICLE_FREQ: dict[str, float] = {"hatchback": 0.95, "sedan": 1.00, "suv": 1.05, "sports": 1.35}
+BASE_FREQUENCY: float = 0.12
 
-CLAIM_TYPES = ["collision", "third_party_liability", "glass", "theft", "weather"]
-CLAIM_TYPE_PROBS = [0.45, 0.22, 0.18, 0.05, 0.10]
+CLAIM_TYPES: list[str] = ["collision", "third_party_liability", "glass", "theft", "weather"]
+CLAIM_TYPE_PROBS: list[float] = [0.45, 0.22, 0.18, 0.05, 0.10]
 # Gamma distribution parameters of the claim amount: (mean, shape)
-SEVERITY_PARAMS = {
+SEVERITY_PARAMS: dict[str, tuple[float, float]] = {
     "collision": (3200, 1.8),
     "third_party_liability": (4800, 1.1),
     "glass": (420, 4.0),
     "theft": (9000, 2.0),
     "weather": (1800, 2.0),
 }
-MIN_CLAIM = 50
-MAX_CLAIM = 100000
+MIN_CLAIM: int = 50
+MAX_CLAIM: int = 100000
 
 
 def generate_policies(rng: np.random.Generator, n: int = N_POLICIES) -> pd.DataFrame:
