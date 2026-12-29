@@ -18,7 +18,7 @@ Build a small, reproducible analysis that:
 ## Work plan
 
 1. **Data:** generate synthetic user journeys (`src/data_generator.py`).
-2. **EDA:** check data quality, channel mix, journey length, time to conversion and conversion rate.
+2. **EDA:** check data quality, channel mix, journey length, time to conversion and conversion rate (`src/eda.py`).
 3. **Analysis:** implement the three attribution models and compare credit, revenue and return on ad spend by channel.
 4. **SQL:** reproduce the attribution logic in SQL, run with the standard library `sqlite3` module.
 5. **Tests:** verify with `pytest` that the data is consistent and that each model's credit adds up to the total number of conversions and total revenue.
@@ -41,6 +41,30 @@ Because these effects are chosen by the generator, findings from this project il
 
 See [data_description.md](data_description.md) for all columns and value ranges.
 
+## Exploratory data analysis
+
+`src/eda.py` reads the two CSV files and prints:
+
+- shape, data types and missing values of each table;
+- data quality checks (duplicate IDs, unknown channels, invalid amounts, conversions that do not follow the last touch);
+- descriptive statistics for cost, revenue, journey length and time to conversion;
+- a channel summary (touches, users reached, cost and conversion rate of reached users);
+- the share of journeys that each channel starts and ends, for all users and for converting users;
+- conversion rate by journey length, and results by the month in which the journey started.
+
+It saves three charts to the `figures/` folder:
+
+| File | Chart |
+|------|-------|
+| `first_last_touch_share.png` | Share of journeys that each channel starts and ends |
+| `conversion_rate_by_journey_length.png` | Conversion rate by number of touchpoints |
+| `time_to_conversion.png` | Days from first touch to conversion |
+
+Read these results with care:
+
+- The conversion rate of users reached by a channel is **not** attribution. A user can be reached by several channels, and longer journeys include more of them.
+- A link between journey length and conversion is expected here, because the generator adds a positive effect for every touchpoint. It is not evidence that showing more ads causes more sales.
+
 ## How to run
 
 Requires Python 3.11. Run all commands from the project root.
@@ -48,9 +72,10 @@ Requires Python 3.11. Run all commands from the project root.
 ```bash
 pip install -r requirements.txt
 python src/data_generator.py
+python src/eda.py
 ```
 
-The script creates the `data/` folder and writes the CSV files into it.
+The first script creates the `data/` folder and writes the CSV files into it. The second prints the analysis and saves the charts to `figures/`.
 
 ---
 
