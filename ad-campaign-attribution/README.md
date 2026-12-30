@@ -19,7 +19,7 @@ Build a small, reproducible analysis that:
 
 1. **Data:** generate synthetic user journeys (`src/data_generator.py`).
 2. **EDA:** check data quality, channel mix, journey length, time to conversion and conversion rate (`src/eda.py`).
-3. **Analysis:** implement the three attribution models and compare credit, revenue and return on ad spend by channel.
+3. **Analysis:** implement the three attribution models and compare credit, revenue and return on ad spend by channel (`src/analysis.py`, `src/utils.py`).
 4. **SQL:** reproduce the attribution logic in SQL, run with the standard library `sqlite3` module.
 5. **Tests:** verify with `pytest` that the data is consistent and that each model's credit adds up to the total number of conversions and total revenue.
 
@@ -65,6 +65,55 @@ Read these results with care:
 - The conversion rate of users reached by a channel is **not** attribution. A user can be reached by several channels, and longer journeys include more of them.
 - A link between journey length and conversion is expected here, because the generator adds a positive effect for every touchpoint. It is not evidence that showing more ads causes more sales.
 
+## Method
+
+### Attribution models
+
+For every conversion, the analysis takes the user's touchpoints up to the conversion time, in time order, and splits one conversion and its revenue between them:
+
+| Model | Credit rule | Tends to favor |
+|-------|-------------|----------------|
+| First touch | 100% to the first touch | Channels that start journeys |
+| Last touch | 100% to the last touch | Channels that close journeys |
+| Linear | Equal share to every touch | Channels that appear often |
+
+A channel that appears several times in a journey receives the linear share once per touch. All touches before the conversion count; there is no lookback window.
+
+Each model distributes the same totals, so they differ only in how credit is divided between channels. Journeys with a single channel are credited identically by all three.
+
+### Metrics
+
+| Metric | Definition |
+|--------|------------|
+| Attributed conversions and revenue | Sum of the credit a channel receives (fractional under linear) |
+| Revenue share | Channel's attributed revenue divided by total revenue |
+| Return on ad spend (ROAS) | Attributed revenue divided by the channel's total cost |
+| Cost per conversion | Channel's total cost divided by its attributed conversions |
+| Share of credit moved | Half the sum of absolute differences in revenue share between two models |
+
+Cost includes **all** touchpoints, including those of users who did not convert. ROAS and cost per conversion are left empty for channels without cost (organic search). ROAS compares revenue with touchpoint cost only, so it is not profit.
+
+### Uncertainty
+
+The models are fixed rules with nothing to fit, so no train/test split is used. To show how much the results depend on which users happen to be in the sample, users are resampled with replacement (2000 bootstrap resamples, seed 42). The analysis reports 95% percentile intervals for revenue share and ROAS, and for the difference in revenue share between last touch and first touch.
+
+These intervals reflect sampling variation only. They do not show which attribution model is correct.
+
+### Outputs
+
+| File | Content |
+|------|---------|
+| `figures/attributed_revenue_share.png` | Revenue share by channel under each model |
+| `figures/roas_by_model.png` | ROAS with bootstrap intervals for channels with a cost |
+| `reports/metrics.json` | All metrics by model and channel, plus the model comparison |
+
+### What the models can and cannot tell
+
+- They describe **where converting users were**, under a chosen rule for dividing credit.
+- They do **not** measure how many conversions a channel caused, or what would happen if its budget changed. A high ROAS is not by itself a reason to spend more.
+- A channel whose credit changes a lot between models plays a different role at the start and the end of journeys. Decisions about it depend heavily on the chosen rule.
+- Measuring causal effects would need a controlled experiment, such as a holdout group that does not see a channel.
+
 ## How to run
 
 Requires Python 3.11. Run all commands from the project root.
@@ -73,9 +122,10 @@ Requires Python 3.11. Run all commands from the project root.
 pip install -r requirements.txt
 python src/data_generator.py
 python src/eda.py
+python src/analysis.py
 ```
 
-The first script creates the `data/` folder and writes the CSV files into it. The second prints the analysis and saves the charts to `figures/`.
+The first script creates the `data/` folder and writes the CSV files into it. The second prints the exploratory analysis and saves its charts to `figures/`. The third prints the attribution results, saves two more charts and writes `reports/metrics.json`.
 
 ---
 
