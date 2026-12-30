@@ -63,6 +63,59 @@ The script saves these charts to `figures/`:
 
 The segment summaries look at one characteristic at a time, so they do not separate the effects of related characteristics.
 
+## Method
+
+`src/analysis.py` models the two parts of claim cost separately. Feature preparation and metric functions are in `src/utils.py`.
+
+### Train/test split
+
+Policies are split into 75% training and 25% test data (`random_state=42`). The split is made by policy, so all claims of a policy stay in the same set. Models are fitted on the training set only.
+
+### Features
+
+Both models use the same rating factors:
+
+- driver age band (reference: 40-49), region (reference: suburban) and vehicle type (reference: sedan);
+- a new driver flag (licensed for less than 2 years);
+- log of annual mileage and log of vehicle value;
+- vehicle age and number of prior claims.
+
+The charged premium is not a model feature. Claim type is not used either, because it is unknown when a policy is priced.
+
+### Models
+
+- **Frequency:** Poisson GLM with log link and `log(exposure_years)` as offset. Overdispersion is checked with the Pearson chi-square divided by the residual degrees of freedom. Standard errors are scaled by this value (quasi-Poisson).
+- **Severity:** Gamma GLM with log link, fitted on individual claims.
+- **Pure premium:** annual claim frequency multiplied by expected severity.
+
+With a log link, `exp(coefficient)` is a **relativity**: the multiplicative change in frequency or severity compared with the reference level (or per one unit of a numeric feature), holding the other features fixed. For the log features, the coefficient is an elasticity and `exp(coefficient)` corresponds to multiplying the original value by about 2.72.
+
+### Evaluation on the test set
+
+| Question | Measure |
+|----------|---------|
+| Is the frequency model better than one average rate? | Poisson deviance and share of baseline deviance explained |
+| Is the severity model better than one average amount? | Gamma deviance and share of baseline deviance explained |
+| Is the total expected cost realistic? | actual / expected claim cost |
+| Does the model order policies by risk better than the charged premium? | Gini coefficient of the cost Lorenz curve, with a bootstrap interval for the difference |
+| Does the model find policies that may be underpriced? | actual loss ratio by groups of model cost / charged premium |
+
+### Outputs
+
+| File | Content |
+|------|---------|
+| `figures/model_relativities.png` | frequency and severity relativities with 95% confidence intervals |
+| `figures/pricing_evaluation.png` | actual and expected cost by risk group, loss ratio by cost-to-premium group |
+| `reports/metrics.json` | split sizes, evaluation metrics and relativities |
+
+### Limitations
+
+- The data is synthetic. The results show how the method works, not how real drivers behave. The features were chosen by someone with access to the data generator, so performance is likely to be more favourable than on real data.
+- Claim amounts are skewed and the test set is one random split, so cost-based measures can change noticeably with a few large claims.
+- Related features (for example driver age and new driver, or vehicle age and vehicle value) share information, which can widen confidence intervals.
+- Coefficients describe associations, not causes.
+- The pure premium covers expected claim cost only. It does not include expenses, profit margin or claims inflation.
+
 ## How to run
 
 Requires Python 3.11. Run all commands from the project root.
@@ -71,9 +124,10 @@ Requires Python 3.11. Run all commands from the project root.
 pip install -r requirements.txt
 python src/data_generator.py
 python src/eda.py
+python src/analysis.py
 ```
 
-The first script creates the `data/` folder and writes both CSV files. The second prints the analysis and creates the `figures/` folder.
+The first script creates the `data/` folder and writes both CSV files. The second prints the exploratory analysis and creates the `figures/` folder. The third fits the models, prints the metrics, adds two charts to `figures/` and creates `reports/metrics.json`.
 
 ---
 
