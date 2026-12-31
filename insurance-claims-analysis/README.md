@@ -116,6 +116,25 @@ With a log link, `exp(coefficient)` is a **relativity**: the multiplicative chan
 - Coefficients describe associations, not causes.
 - The pure premium covers expected claim cost only. It does not include expenses, profit margin or claims inflation.
 
+## SQL analysis
+
+`src/run_sql.py` loads both CSV files into an in-memory SQLite database (tables `policies` and `claims`), runs the statements in `sql/queries.sql` and prints each question with the first rows of its result. No database file is written. The queries use window functions, so SQLite 3.25 or newer is needed.
+
+The SQL file first creates a temporary view, `policy_experience`, with one row per policy. Claims are summed per policy before the join, so that exposure and premium are not counted twice.
+
+| Query | Question | SQL techniques |
+|-------|----------|----------------|
+| Q1 | Portfolio totals, frequency, severity and loss ratio | aggregation |
+| Q2 | Experience by region | `GROUP BY` |
+| Q3 | Experience by driver age band | `CASE` (in the view) |
+| Q4 | Frequency and loss ratio by prior claims | `GROUP BY` |
+| Q5 | Share of claim cost by claim type | window function over aggregates |
+| Q6 | Claim frequency by month, using monthly exposure | recursive CTE, date functions |
+| Q7 | Loss ratio by region and vehicle type (at least 50 policy years) | `HAVING` |
+| Q8 | 10 policies with the highest claim cost | `RANK`, window total |
+
+These queries use all policies, not the train/test split of the models. Segments with little exposure and single large claims can move the results considerably.
+
 ## How to run
 
 Requires Python 3.11. Run all commands from the project root.
@@ -125,9 +144,30 @@ pip install -r requirements.txt
 python src/data_generator.py
 python src/eda.py
 python src/analysis.py
+python src/run_sql.py
 ```
 
-The first script creates the `data/` folder and writes both CSV files. The second prints the exploratory analysis and creates the `figures/` folder. The third fits the models, prints the metrics, adds two charts to `figures/` and creates `reports/metrics.json`.
+1. `data_generator.py` creates the `data/` folder and writes both CSV files.
+2. `eda.py` prints the exploratory analysis and creates the `figures/` folder.
+3. `analysis.py` fits the models, prints the metrics, adds two charts to `figures/` and creates `reports/metrics.json`.
+4. `run_sql.py` prints the results of the SQL queries.
+
+## Tests
+
+Run the tests from the project root:
+
+```bash
+python -m pytest -q
+```
+
+The tests generate their data in memory or use small hand-made tables, so they do not need the files in `data/` or `figures/`.
+
+| File | Checks |
+|------|--------|
+| `tests/test_data_generator.py` | columns, row counts, unique and matching IDs, value ranges, claim dates within coverage, reproducibility with the fixed seed |
+| `tests/test_utils.py` | feature encoding, rejection of unknown categories, Gini coefficient and group summaries |
+
+The tests do not cover model fitting, the SQL queries or the charts.
 
 ---
 
