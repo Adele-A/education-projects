@@ -20,7 +20,7 @@ Build a small, reproducible analysis that:
 1. **Data:** generate synthetic user journeys (`src/data_generator.py`).
 2. **EDA:** check data quality, channel mix, journey length, time to conversion and conversion rate (`src/eda.py`).
 3. **Analysis:** implement the three attribution models and compare credit, revenue and return on ad spend by channel (`src/analysis.py`, `src/utils.py`).
-4. **SQL:** reproduce the attribution logic in SQL, run with the standard library `sqlite3` module.
+4. **SQL:** reproduce the attribution logic in SQL, run with the standard library `sqlite3` module (`sql/queries.sql`, `src/run_sql.py`).
 5. **Tests:** verify with `pytest` that the data is consistent and that each model's credit adds up to the total number of conversions and total revenue.
 
 ## Dataset
@@ -114,6 +114,22 @@ These intervals reflect sampling variation only. They do not show which attribut
 - A channel whose credit changes a lot between models plays a different role at the start and the end of journeys. Decisions about it depend heavily on the chosen rule.
 - Measuring causal effects would need a controlled experiment, such as a holdout group that does not see a channel.
 
+## SQL analysis
+
+`src/run_sql.py` loads the two CSV files into an in-memory SQLite database (tables `touchpoints` and `conversions`), runs each query in `sql/queries.sql` and prints its description and up to 10 rows. No database file is written.
+
+| Query | Question |
+|-------|----------|
+| Q1 | Dataset size, overall conversion rate, cost and revenue |
+| Q2 | Touches, users reached, cost and conversion rate of reached users by channel |
+| Q3 | Attributed conversions and revenue by channel under each model |
+| Q4 | Revenue share and ROAS by channel under each model |
+| Q5 | Conversion rate by journey length |
+| Q6 | Most common pairs of first and last channel in converting journeys |
+| Q7 | Conversion rate and revenue by the month in which the journey started |
+
+Q3 and Q4 implement the attribution rules with window functions, independently of the pandas code in `src/utils.py`. Both use the same rules, so their point estimates can be used to cross-check each other (SQL results are rounded). The bootstrap intervals are computed only in Python.
+
 ## How to run
 
 Requires Python 3.11. Run all commands from the project root.
@@ -123,9 +139,10 @@ pip install -r requirements.txt
 python src/data_generator.py
 python src/eda.py
 python src/analysis.py
+python src/run_sql.py
 ```
 
-The first script creates the `data/` folder and writes the CSV files into it. The second prints the exploratory analysis and saves its charts to `figures/`. The third prints the attribution results, saves two more charts and writes `reports/metrics.json`.
+The first script creates the `data/` folder and writes the CSV files into it. The second prints the exploratory analysis and saves its charts to `figures/`. The third prints the attribution results, saves two more charts and writes `reports/metrics.json`. The fourth prints the SQL query results.
 
 ---
 
