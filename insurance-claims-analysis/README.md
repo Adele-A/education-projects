@@ -108,14 +108,6 @@ With a log link, `exp(coefficient)` is a **relativity**: the multiplicative chan
 | `figures/pricing_evaluation.png` | actual and expected cost by risk group, loss ratio by cost-to-premium group |
 | `reports/metrics.json` | split sizes, evaluation metrics and relativities |
 
-### Limitations
-
-- The data is synthetic. The results show how the method works, not how real drivers behave. The features were chosen by someone with access to the data generator, so performance is likely to be more favourable than on real data.
-- Claim amounts are skewed and the test set is one random split, so cost-based measures can change noticeably with a few large claims.
-- Related features (for example driver age and new driver, or vehicle age and vehicle value) share information, which can widen confidence intervals.
-- Coefficients describe associations, not causes.
-- The pure premium covers expected claim cost only. It does not include expenses, profit margin or claims inflation.
-
 ## SQL analysis
 
 `src/run_sql.py` loads both CSV files into an in-memory SQLite database (tables `policies` and `claims`), runs the statements in `sql/queries.sql` and prints each question with the first rows of its result. No database file is written. The queries use window functions, so SQLite 3.25 or newer is needed.
@@ -134,6 +126,98 @@ The SQL file first creates a temporary view, `policy_experience`, with one row p
 | Q8 | 10 policies with the highest claim cost | `RANK`, window total |
 
 These queries use all policies, not the train/test split of the models. Segments with little exposure and single large claims can move the results considerably.
+
+## Results
+
+All figures below come from synthetic data. The generated data has 5000 policies and 633 claims.
+
+### Portfolio experience (all policies)
+
+| Region | Exposure (years) | Claims | Frequency | Severity | Loss ratio |
+|--------|-----------------:|-------:|----------:|---------:|-----------:|
+| rural | 788.475 | 104 | 0.132 | 2600.221 | 0.714 |
+| suburban | 1404.575 | 230 | 0.164 | 3411.101 | 1.153 |
+| urban | 1731.197 | 299 | 0.173 | 2693.950 | 0.837 |
+
+| Vehicle type | Exposure (years) | Claims | Frequency | Severity | Loss ratio |
+|--------------|-----------------:|-------:|----------:|---------:|-----------:|
+| hatchback | 1212.393 | 180 | 0.148 | 2386.096 | 0.802 |
+| sedan | 1361.532 | 210 | 0.154 | 2909.034 | 0.881 |
+| sports | 261.647 | 61 | 0.233 | 3094.337 | 1.122 |
+| suv | 1088.675 | 182 | 0.167 | 3468.782 | 1.010 |
+
+- **Claim types:** collision accounts for 0.468 of total claim cost, third-party liability for 0.328, theft for 0.136, weather for 0.045 and glass for 0.023.
+- **Highest loss ratio among region and vehicle type segments:** suburban sports cars, 1.676 (103.9 policy years, 25 claims).
+- **Largest policy cost:** 30113.70 for one claim, a 0.0162 share of portfolio claim cost.
+
+![Claim frequency by driver age band](figures/frequency_by_driver_age.png)
+
+### Frequency relativities (training set)
+
+Selected factors, rounded to three decimals:
+
+| Factor (reference) | Relativity | 95% confidence interval | p-value |
+|--------------------|-----------:|-------------------------|--------:|
+| Urban (suburban) | 1.364 | 1.095 to 1.699 | 0.006 |
+| Rural (suburban) | 0.728 | 0.549 to 0.966 | 0.028 |
+| Age 25-29 (40-49) | 1.412 | 1.040 to 1.917 | 0.027 |
+| Age 18-24 (40-49) | 1.192 | 0.725 to 1.961 | 0.489 |
+
+![Frequency and severity relativities](figures/model_relativities.png)
+
+### Held-out evaluation (1250 test policies, 161 claims)
+
+| Measure | Value |
+|---------|------:|
+| Frequency: Poisson deviance, model / baseline | 0.5191 / 0.5223 |
+| Frequency: share of baseline deviance explained | 0.0061 |
+| Frequency: predicted / actual claims | 159.6111 / 161 |
+| Training dispersion | 1.0626 |
+| Severity: Gamma deviance, model / baseline | 1.0657 / 1.0970 |
+| Severity: share of baseline deviance explained | 0.0285 |
+| Severity: predicted / actual mean | 2,880.1282 / 3,212.8866 |
+| Claim cost: expected / actual | 452,012.4803 / 517,274.7400 |
+| Actual-to-expected cost | 1.1444 |
+| Test loss ratio (charged premium) | 1.0183 |
+| Gini, model | 0.1044 |
+| Gini, charged premium | 0.2730 |
+| Bootstrap interval for the Gini difference (model minus premium) | -0.2850 to -0.0591 |
+
+Test policies grouped by model cost / charged premium (group 1 has the lowest ratio):
+
+| Group | 1 | 2 | 3 | 4 | 5 |
+|-------|--:|--:|--:|--:|--:|
+| Actual loss ratio | 1.223 | 1.145 | 0.749 | 0.729 | 1.234 |
+
+![Pricing evaluation on the test set](figures/pricing_evaluation.png)
+
+## Conclusions
+
+- **The model is not ready to replace the charged premium.** It orders test policies by claim cost less well than the premium does (Gini 0.1044 against 0.2730), and the bootstrap interval for the difference lies entirely below zero.
+- **The models add little over simple averages.** They explain 0.0061 of the baseline deviance for frequency and 0.0285 for severity.
+- **Total claim cost is underestimated on the test set.** Actual cost is 1.1444 times expected cost. The predicted claim count is close to the actual one, while predicted mean severity is below the actual mean.
+- **Region is associated with claim frequency.** Compared with suburban policies, and holding other features fixed, the urban relativity is above 1 and the rural relativity is below 1, with both intervals excluding 1. Ages 25-29 also show higher frequency than ages 40-49.
+- **Loss ratios differ between segments.** Suburban policies have a loss ratio of 1.153, compared with 0.837 for urban and 0.714 for rural. This is a one-factor view of one year, so it is a lead for further study and not a basis for a price change.
+- **The model does not reliably identify underpriced policies.** Group 5 has a high loss ratio (1.234), but group 1, where model cost is lowest relative to premium, is almost as high (1.223).
+
+## Limitations & next steps
+
+### Limitations
+
+- The data is **synthetic**. The results show how the method works, not how real drivers behave. The features were chosen by someone with access to the data generator, so performance is likely to be more favourable than on real data.
+- The evaluation rests on one random split with 161 test claims. Claim amounts are skewed, so cost-based measures can change noticeably with a few large claims.
+- The data covers a single year, so stability over time cannot be checked.
+- Related features (for example driver age and new driver, or vehicle age and vehicle value) share information, which can widen confidence intervals.
+- Coefficients describe associations, not causes.
+- The pure premium covers expected claim cost only. It does not include expenses, profit margin or claims inflation.
+
+### Next steps
+
+- Use cross-validation or repeated splits to see how much the evaluation measures vary.
+- Investigate the severity shortfall, including the effect of large claims and separate models by claim type.
+- Try a simpler model with fewer features, and compare it with the current one using cross-validation on the training data.
+- Examine why the charged premium orders risk better, by reviewing how it is constructed and which information the model lacks.
+- Generate more policies or additional years to check whether the relativities are stable.
 
 ## How to run
 
