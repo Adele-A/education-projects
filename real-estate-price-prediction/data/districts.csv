@@ -1,0 +1,13 @@
+district_id,district_name,zone,distance_to_center_km
+1,Old Town,central,1.0
+2,Riverside,central,2.5
+3,Market Quarter,central,3.0
+4,University Hill,middle,5.0
+5,Garden District,middle,6.0
+6,Lakeview,middle,7.5
+7,Station Park,middle,8.0
+8,Westfield,outer,11.0
+9,North Meadows,outer,13.0
+10,Factory Row,outer,14.0
+11,Pine Heights,outer,16.0
+12,East Gate,outer,18.0
