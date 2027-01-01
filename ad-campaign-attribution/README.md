@@ -21,7 +21,7 @@ Build a small, reproducible analysis that:
 2. **EDA:** check data quality, channel mix, journey length, time to conversion and conversion rate (`src/eda.py`).
 3. **Analysis:** implement the three attribution models and compare credit, revenue and return on ad spend by channel (`src/analysis.py`, `src/utils.py`).
 4. **SQL:** reproduce the attribution logic in SQL, run with the standard library `sqlite3` module (`sql/queries.sql`, `src/run_sql.py`).
-5. **Tests:** verify with `pytest` that the data is consistent and that each model's credit adds up to the total number of conversions and total revenue.
+5. **Tests:** verify with `pytest` that the data is consistent and that each model's credit adds up to the total number of conversions and total revenue (`tests/`).
 
 ## Dataset
 
@@ -130,6 +130,23 @@ These intervals reflect sampling variation only. They do not show which attribut
 
 Q3 and Q4 implement the attribution rules with window functions, independently of the pandas code in `src/utils.py`. Both use the same rules, so their point estimates can be used to cross-check each other (SQL results are rounded). The bootstrap intervals are computed only in Python.
 
+## Tests
+
+The tests in `tests/` build their data in memory, so they do not need the CSV files or the charts.
+
+| File | What it checks |
+|------|----------------|
+| `test_data_generator.py` | Columns, row counts, keys, documented value ranges and reproducibility with a fixed seed |
+| `test_utils.py` | Credit rules on a small hand-made example, cost metrics, invalid input, preserved totals and bootstrap intervals |
+
+The tests cover the data generator and `src/utils.py`. They do not cover the SQL queries, the charts or the command-line scripts.
+
+Run them from the project root:
+
+```bash
+python -m pytest -q
+```
+
 ## How to run
 
 Requires Python 3.11. Run all commands from the project root.
@@ -140,9 +157,10 @@ python src/data_generator.py
 python src/eda.py
 python src/analysis.py
 python src/run_sql.py
+python -m pytest -q
 ```
 
-The first script creates the `data/` folder and writes the CSV files into it. The second prints the exploratory analysis and saves its charts to `figures/`. The third prints the attribution results, saves two more charts and writes `reports/metrics.json`. The fourth prints the SQL query results.
+The first script creates the `data/` folder and writes the CSV files into it. The second prints the exploratory analysis and saves its charts to `figures/`. The third prints the attribution results, saves two more charts and writes `reports/metrics.json`. The fourth prints the SQL query results. The last command runs the tests.
 
 ---
 
