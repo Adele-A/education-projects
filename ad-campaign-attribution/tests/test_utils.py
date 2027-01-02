@@ -11,9 +11,11 @@ import pytest
 from data_generator import CHANNELS, generate_data
 from utils import (
     MODELS,
+    add_attribution_weights,
     bootstrap_intervals,
     credit_matrices,
     prepare_conversion_paths,
+    safe_divide,
     share_shifted,
     summarize_attribution,
 )
@@ -98,6 +100,26 @@ def test_invalid_input_raises(small_data):
 
     with pytest.raises(ValueError, match="Unknown channel"):
         credit_matrices(touchpoints.assign(channel="radio"), conversions, CHANNELS)
+
+
+def test_attribution_weights_sum_to_one_per_conversion(small_data):
+    weighted = add_attribution_weights(prepare_conversion_paths(*small_data))
+
+    # Each converting user's weights add up to 1 under every model
+    per_user = weighted.groupby("user_id")[list(MODELS)].sum()
+    assert per_user.loc[1].tolist() == pytest.approx([1.0, 1.0, 1.0])
+    assert per_user.loc[2].tolist() == pytest.approx([1.0, 1.0, 1.0])
+    # User 3 never converted, so has no paths and no weights
+    assert set(weighted["user_id"]) == {1, 2}
+
+
+def test_safe_divide_gives_nan_for_non_positive_denominator():
+    result = safe_divide(np.array([4.0, 4.0, 4.0, 0.0]), np.array([2.0, 0.0, -1.0, 5.0]))
+
+    assert result[0] == pytest.approx(2.0)
+    assert np.isnan(result[1])  # zero denominator
+    assert np.isnan(result[2])  # negative denominator
+    assert result[3] == pytest.approx(0.0)
 
 
 def test_every_model_keeps_the_totals():
