@@ -22,7 +22,16 @@ N_VISITS = 4000
 
 
 def generate_servers(rng: np.random.Generator) -> pd.DataFrame:
-    """Create the server table with years of experience."""
+    """Create the server table with years of experience.
+
+    Args:
+        rng: Seeded NumPy random generator used for all draws.
+
+    Returns:
+        DataFrame with one row per server and the columns server_id
+        (1 to N_SERVERS) and experience_years (gamma draw clipped to
+        0-15 years, rounded to 1 decimal).
+    """
     experience = np.clip(rng.gamma(shape=2.0, scale=2.2, size=N_SERVERS), 0, 15)
     return pd.DataFrame(
         {
@@ -33,7 +42,24 @@ def generate_servers(rng: np.random.Generator) -> pd.DataFrame:
 
 
 def generate_visits(rng: np.random.Generator, servers: pd.DataFrame) -> pd.DataFrame:
-    """Create the visit table, including bill and tip amounts."""
+    """Create the visit table, including bill and tip amounts.
+
+    The draws happen in a fixed order, so the output is reproducible for
+    a given seed. The tip percentage is built from the built-in effects
+    (payment, party size, bill, wait, experience, weekend, patio and a
+    per-server effect) plus noise, and is then converted back to tip
+    amounts and percentages.
+
+    Args:
+        rng: Seeded NumPy random generator used for all draws.
+        servers: Server table from generate_servers. Its experience_years
+            column feeds the expected tip percentage, and its server_id
+            values are the only ones assigned to visits.
+
+    Returns:
+        DataFrame with one row per visit (N_VISITS rows), sorted by
+        visit_date, with the columns described in data_description.md.
+    """
     # Visit dates: Friday to Sunday are busier than other days
     calendar = pd.date_range("2025-01-01", "2025-12-31", freq="D")
     day_weights = np.where(calendar.dayofweek >= 4, 1.6, 1.0)
@@ -111,7 +137,11 @@ def generate_visits(rng: np.random.Generator, servers: pd.DataFrame) -> pd.DataF
 
 
 def main() -> None:
-    """Generate both tables and save them as CSV files."""
+    """Generate both tables and save them as CSV files in data/.
+
+    Creates the data/ folder if needed, then writes servers.csv and
+    visits.csv and prints the number of rows saved for each.
+    """
     rng = np.random.default_rng(SEED)
     servers = generate_servers(rng)
     visits = generate_visits(rng, servers)
